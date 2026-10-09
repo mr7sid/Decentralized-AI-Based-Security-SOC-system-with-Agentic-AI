@@ -1,0 +1,48 @@
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# IDE files
+.vscode/
+.idea/
+
+# Logs
+*.log
+logs/
+
+# PostgreSQL backups
+*.sql
+*.dump
+*.backup
+
+# Frontend dependencies
+node_modules/
+frontend/dist/
+frontend/build/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Local SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Local instance data
+backend/instance/
+
+
