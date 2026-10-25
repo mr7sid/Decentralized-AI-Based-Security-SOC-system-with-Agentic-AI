@@ -168,7 +168,8 @@ def create_or_update_incident(
 
         existing_incident.last_updated = now
 
-        db.session.commit()
+        # The ingestion caller owns the transaction, including this update.
+        db.session.flush()
 
         return existing_incident
 
@@ -199,6 +200,6 @@ def create_or_update_incident(
     )
 
     db.session.add(new_incident)
-    db.session.commit()
+    db.session.flush()
 
     return new_incident

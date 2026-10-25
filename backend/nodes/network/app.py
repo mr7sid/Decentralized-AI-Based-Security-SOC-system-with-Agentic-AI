@@ -1,4 +1,5 @@
 import numpy as np
+from backend.nodes.event_identity import new_event_id
 
 from flask import (
     Flask,
@@ -187,6 +188,7 @@ def receive_network_event():
         # Reject malformed events before feature building changes destination
         # history. Valid events retain the existing conversion and ML path.
         validate_network_event(event)
+        event_id = new_event_id(event)
 
         # -------------------------------------------------
         # 1. BUILD EXACT 16 FEATURES
@@ -295,6 +297,7 @@ def receive_network_event():
         # -------------------------------------------------
 
         detection = {
+            "event_id": event_id,
             "node": "network_node",
 
             "source_ip": str(

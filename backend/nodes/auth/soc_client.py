@@ -1,10 +1,12 @@
 import requests
+from backend.nodes.event_identity import ensure_event_id
 
 
 SOC_DETECTIONS_URL = "http://127.0.0.1:5000/api/detections"
 
 
 def send_detection(detection):
+    ensure_event_id(detection)
     try:
         response = requests.post(SOC_DETECTIONS_URL, json=detection, timeout=5)
     except requests.RequestException as error:

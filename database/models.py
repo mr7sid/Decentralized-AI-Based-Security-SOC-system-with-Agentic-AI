@@ -3,6 +3,12 @@ from database.db import db
 
 class Detection(db.Model):
     __tablename__ = "detections"
+    __table_args__ = (db.UniqueConstraint("node", "event_id", name="uq_detections_node_event_id"),)
+
+    # Legacy rows keep NULL IDs; PostgreSQL permits multiple NULLs in UNIQUE.
+    event_id = db.Column(db.Uuid(as_uuid=False), nullable=True)
+    canonical_payload = db.Column(db.JSON, nullable=True)
+    ingestion_result = db.Column(db.JSON, nullable=True)
 
     id = db.Column(
         db.Integer,
@@ -53,6 +59,7 @@ class Detection(db.Model):
     def to_dict(self):
         return {
             "id": self.id,
+            "event_id": self.event_id,
             "node": self.node,
             "source_ip": self.source_ip,
             "prediction": self.prediction,

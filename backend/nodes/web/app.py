@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from backend.nodes.event_identity import new_event_id
 
 from flask import Flask, jsonify, request
 
@@ -69,6 +70,7 @@ def receive_web_event():
 
         # Validate the complete event before feature building changes history.
         validate_web_event(event)
+        event_id = new_event_id(event)
 
         features = build_web_features(
             event
@@ -136,6 +138,7 @@ def receive_web_event():
             )
 
         detection = {
+            "event_id": event_id,
             "node": "web_node",
 
             "source_ip": (

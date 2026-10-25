@@ -1,4 +1,5 @@
 import requests
+from backend.nodes.event_identity import ensure_event_id
 
 
 SOC_DETECTIONS_URL = (
@@ -12,6 +13,7 @@ def send_detection_to_soc(detection):
     to the central SOC backend.
     """
 
+    ensure_event_id(detection)
     try:
         response = requests.post(
             SOC_DETECTIONS_URL,

@@ -12,6 +12,7 @@ from .model import predict_auth_event
 from .rules import evaluate_auth_rules
 from .soc_client import send_detection
 from .state_tracker import AuthStateTracker
+from backend.nodes.event_identity import new_event_id, parse_event_id
 
 
 app = Flask(__name__)
@@ -106,6 +107,11 @@ def validate_event(event):
             "ISO-8601 timestamp."
         )
 
+    try:
+        parse_event_id(event.get("event_id"))
+    except ValueError as error:
+        return str(error)
+
     return None
 
 
@@ -159,6 +165,7 @@ def receive_auth_event():
         }), 400
 
     try:
+        event_id = new_event_id(event)
         # Features include this attempt, but counters are retained only after
         # all local analysis and detection assembly succeed.
         with state_tracker.pending_event(
@@ -173,6 +180,7 @@ def receive_auth_event():
                 ml_result["risk_score"]
             )
             detection = {
+                "event_id": event_id,
                 "node": "authentication_node",
                 "source_ip": event["source_ip"],
                 "prediction": ml_result["prediction"],
