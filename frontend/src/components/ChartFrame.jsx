@@ -1,0 +1,24 @@
+import { ResponsiveContainer, Tooltip } from 'recharts'
+import { ChartNoAxesCombined } from 'lucide-react'
+import { EmptyState } from './ui'
+
+// Ready for real series in Step 3; no synthetic series are rendered.
+export const chartTheme = {
+  grid: 'var(--border)', tick: { fill: 'var(--text-secondary)', fontSize: 11 },
+  colors: ['var(--accent)', 'var(--success)', 'var(--warning)'],
+}
+
+export function ChartTooltipContent({ active, payload, label }) {
+  if (!active || !payload?.length) return null
+  return <div className="chart-tooltip"><p className="mono">{label}</p>{payload.map(item => <div key={item.dataKey}>
+    <span>{item.name}</span><strong className="mono">{item.value}</strong></div>)}</div>
+}
+
+export function SocTooltip(props) {
+  return <Tooltip content={<ChartTooltipContent />} cursor={{ stroke: 'var(--border)' }} {...props} />
+}
+
+export default function ChartFrame({ children, description = 'Time-series activity will appear here when stored records are connected.' }) {
+  return <div className="chart-frame">{children ? <ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer>
+    : <EmptyState icon={ChartNoAxesCombined} title="Activity view ready" description={description} compact />}</div>
+}
