@@ -1,5 +1,6 @@
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
+from threading import Lock
 
 
 # ---------------------------------------------------------
@@ -17,6 +18,7 @@ class WebStateTracker:
 
     def __init__(self, window_seconds=30):
         self.window = timedelta(seconds=window_seconds)
+        self._lock = Lock()
 
         # Each IP gets a deque of recent request events.
         self.events = defaultdict(deque)
@@ -64,11 +66,12 @@ class WebStateTracker:
 
         cutoff = current_time - self.window
 
-        while (
-            ip_events
-            and ip_events[0]["timestamp"] < cutoff
-        ):
-            ip_events.popleft()
+        # Arrival order need not match timestamp order. An expired event can
+        # be anywhere in the deque, not just at its left edge.
+        self.events[source_ip] = deque(
+            event for event in ip_events
+            if event["timestamp"] >= cutoff
+        )
 
     def update(
         self,
@@ -84,43 +87,29 @@ class WebStateTracker:
             timestamp
         )
 
-        self._remove_expired_events(
-            source_ip,
-            event_time
-        )
-
         failed = (
             400 <= int(status_code) <= 599
         )
 
-        self.events[source_ip].append({
-            "timestamp": event_time,
-            "failed": failed
-        })
+        # Replacing the filtered deque and appending must be atomic relative
+        # to other requests so their updates cannot be lost.
+        with self._lock:
+            self.events[source_ip].append({
+                "timestamp": event_time,
+                "failed": failed
+            })
+            self._remove_expired_events(source_ip, event_time)
 
-        # Clean again so state is guaranteed
-        # to contain only current-window events.
-        self._remove_expired_events(
-            source_ip,
-            event_time
-        )
-
-        ip_events = self.events[source_ip]
-
-        request_count = len(
-            ip_events
-        )
-
-        failed_requests = sum(
-            1
-            for event in ip_events
-            if event["failed"]
-        )
-
-        return {
-            "Request_Count": request_count,
-            "Failed_Requests": failed_requests
-        }
+            # Keep later events for subsequent requests, but do not count
+            # them inside a delayed event's [time - window, time] interval.
+            ip_events = [
+                event for event in self.events[source_ip]
+                if event["timestamp"] <= event_time
+            ]
+            return {
+                "Request_Count": len(ip_events),
+                "Failed_Requests": sum(1 for event in ip_events if event["failed"])
+            }
 
 
 # Shared tracker instance.

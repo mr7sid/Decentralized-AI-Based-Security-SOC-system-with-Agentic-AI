@@ -18,6 +18,8 @@ from backend.nodes.web.soc_client import (
     send_detection_to_soc
 )
 
+from backend.nodes.web.validation import REQUIRED_FIELDS, validate_web_event
+
 
 app = Flask(__name__)
 
@@ -46,18 +48,14 @@ def receive_web_event():
             "error": "No web event received"
         }), 400
 
-    required_fields = [
-        "source_ip",
-        "method",
-        "path",
-        "status_code",
-        "bytes",
-        "timestamp"
-    ]
+    if not isinstance(event, dict):
+        return jsonify({
+            "error": "Request body must be a JSON object."
+        }), 400
 
     missing_fields = [
         field
-        for field in required_fields
+        for field in REQUIRED_FIELDS
         if field not in event
     ]
 
@@ -68,6 +66,9 @@ def receive_web_event():
         }), 400
 
     try:
+
+        # Validate the complete event before feature building changes history.
+        validate_web_event(event)
 
         features = build_web_features(
             event
@@ -185,7 +186,7 @@ def receive_web_event():
             "features": features,
             "detection": detection,
             "soc": soc_result
-        }), 200
+        }), 200 if soc_result["sent"] else 502
 
     except ValueError as error:
 
