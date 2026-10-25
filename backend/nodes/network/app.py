@@ -22,6 +22,10 @@ from backend.nodes.network.soc_client import (
     send_detection_to_soc
 )
 
+from backend.nodes.network.validation import (
+    validate_network_event
+)
+
 
 app = Flask(__name__)
 
@@ -179,6 +183,10 @@ def receive_network_event():
         }), 400
 
     try:
+
+        # Reject malformed events before feature building changes destination
+        # history. Valid events retain the existing conversion and ML path.
+        validate_network_event(event)
 
         # -------------------------------------------------
         # 1. BUILD EXACT 16 FEATURES
@@ -338,7 +346,7 @@ def receive_network_event():
             "features": features,
             "detection": detection,
             "soc": soc_result
-        }), 200
+        }), 200 if soc_result["sent"] else 502
 
     except ValueError as error:
 
