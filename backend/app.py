@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from database.db import db
 from backend.ingestion import ingest_detection
+from backend.readiness import readiness_check
 
 # ---------------------------------------------------------
 # LOAD ENVIRONMENT VARIABLES
@@ -48,6 +49,7 @@ app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
 
 # Connect SQLAlchemy with our Flask application.
 db.init_app(app)
+app.add_url_rule("/ready", view_func=readiness_check, methods=["GET"])
 
 
 # ---------------------------------------------------------
