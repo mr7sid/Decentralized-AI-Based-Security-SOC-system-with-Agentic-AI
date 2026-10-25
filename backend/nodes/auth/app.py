@@ -1,4 +1,5 @@
 from datetime import datetime
+from ipaddress import ip_address
 
 from flask import (
     Flask,
@@ -87,6 +88,11 @@ def validate_event(event):
         )
 
     try:
+        ip_address(event["source_ip"])
+    except ValueError:
+        return "source_ip must be a valid IPv4 or IPv6 address."
+
+    try:
         datetime.fromisoformat(
             event["timestamp"].replace(
                 "Z",
@@ -152,43 +158,32 @@ def receive_auth_event():
                 validation_error
         }), 400
 
-    # -----------------------------------------------------
-    # 1. UPDATE AUTH STATE
-    # -----------------------------------------------------
-
-    state = state_tracker.record_event(
-        event["source_ip"],
-        event["username"],
-        event["login_successful"]
-    )
-
     try:
-
-        # -------------------------------------------------
-        # 2. BUILD EXACT 9 MODEL FEATURES
-        # -------------------------------------------------
-
-        features = build_features(
-            event,
-            state
-        )
-
-        # -------------------------------------------------
-        # 3. RUN UPDATED CONTINUOUS AUTH MODEL
-        # -------------------------------------------------
-
-        ml_result = predict_auth_event(
-            features
-        )
-
-        # -------------------------------------------------
-        # 4. RUN AUTH BEHAVIORAL RULES
-        # -------------------------------------------------
-
-        triggered_rules = evaluate_auth_rules(
-            features,
-            ml_result["risk_score"]
-        )
+        # Features include this attempt, but counters are retained only after
+        # all local analysis and detection assembly succeed.
+        with state_tracker.pending_event(
+            event["source_ip"],
+            event["username"],
+            event["login_successful"]
+        ) as state:
+            features = build_features(event, state)
+            ml_result = predict_auth_event(features)
+            triggered_rules = evaluate_auth_rules(
+                features,
+                ml_result["risk_score"]
+            )
+            detection = {
+                "node": "authentication_node",
+                "source_ip": event["source_ip"],
+                "prediction": ml_result["prediction"],
+                "attack_type": "account_takeover",
+                "ml_confidence": ml_result["ml_confidence"],
+                "risk_score": ml_result["risk_score"],
+                "risk_level": ml_result["risk_level"],
+                "action": ml_result["action"],
+                "triggered_rules": triggered_rules,
+                "timestamp": event["timestamp"],
+            }
 
     except ValueError as error:
 
@@ -206,45 +201,11 @@ def receive_auth_event():
         }), 500
 
     # -----------------------------------------------------
-    # 5. BUILD COMMON SOC DETECTION FORMAT
+    # SEND RESULT TO CENTRAL SOC
     # -----------------------------------------------------
 
-    detection = {
-        "node":
-            "authentication_node",
-
-        "source_ip":
-            event["source_ip"],
-
-        "prediction":
-            ml_result["prediction"],
-
-        "attack_type":
-            "account_takeover",
-
-        "ml_confidence":
-            ml_result["ml_confidence"],
-
-        "risk_score":
-            ml_result["risk_score"],
-
-        "risk_level":
-            ml_result["risk_level"],
-
-        "action":
-            ml_result["action"],
-
-        "triggered_rules":
-            triggered_rules,
-
-        "timestamp":
-            event["timestamp"],
-    }
-
-    # -----------------------------------------------------
-    # 6. SEND RESULT TO CENTRAL SOC
-    # -----------------------------------------------------
-
+    # A forwarding failure does not undo successful local analysis. Without
+    # an event ID, a later request is counted as a separate attempt.
     soc_result = send_detection(
         detection
     )
@@ -256,7 +217,7 @@ def receive_auth_event():
     )
 
     # -----------------------------------------------------
-    # 7. RETURN DEBUG / TEST RESPONSE
+    # RETURN DEBUG / TEST RESPONSE
     # -----------------------------------------------------
 
     return jsonify({
