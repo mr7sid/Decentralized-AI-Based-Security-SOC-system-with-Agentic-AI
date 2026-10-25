@@ -1,0 +1,142 @@
+PHASE 8 STEP 1 - READ-ONLY DASHBOARD API
+
+Development access and deployment boundary
+-----------------------------------------
+The central Flask service remains bound to 127.0.0.1 by its existing entrypoint.
+Dashboard requests additionally require a loopback peer and localhost,
+127.0.0.1 or ::1 Host. Forwarded headers do not grant access. No services are
+started by importing or registering the dashboard. Keep the service local.
+
+There is currently NO dashboard user authentication or authorization. Before
+any shared or public deployment, implement authenticated sessions or tokens,
+role-based permission to view security records, HTTPS and an explicit trusted
+proxy configuration. Do not expose it through a local reverse proxy or tunnel:
+such a proxy can make remote requests appear local. CORS is not authentication.
+No incident actions, approval actions, enforcement or AI endpoints are added.
+
+Configuration (server-side only)
+-------------------------------
+DASHBOARD_FRONTEND_ORIGINS: comma-separated exact local frontend origins;
+  default empty (no cross-origin access). Example:
+  http://localhost:5173,http://127.0.0.1:5173
+  Only explicitly listed loopback HTTP/HTTPS origins with a port are accepted.
+  No wildcard, null origin, credentials, path, query or fragment is accepted.
+DASHBOARD_PROBE_TIMEOUT: connect AND read timeout in seconds; default 0.5,
+  clamped to 0.05 through 2.0. Health probes are at most three local requests,
+  never follow redirects, ignore environment HTTP proxies, read at most 8192
+  response bytes, and do not start node services.
+DASHBOARD_AUTHENTICATION_NODE_HEALTH_URL: default http://127.0.0.1:5002/health
+DASHBOARD_NETWORK_NODE_HEALTH_URL: default http://127.0.0.1:5004/health
+DASHBOARD_WEB_NODE_HEALTH_URL: default http://127.0.0.1:5003/health
+  Only local HTTP /health URLs without credentials/query/fragment are probed.
+  Client parameters cannot override probe URLs. Missing/unsafe configuration
+  is reported as not_configured.
+Flask config DASHBOARD_STATEMENT_TIMEOUT_MS: default 3000; clamped to 100-10000.
+
+Routes (GET only; prefix /api/dashboard)
+--------------------------------------
+/overview: from,to; counts of detections and incidents in selected period.
+/incidents: page,page_size,q,source_ip,severity,status,verdict,node,from,to,
+  sort (alert_time,last_updated,correlation_risk_score), order (asc,desc).
+/incidents/{id}: full stored incident, referenced/available/missing evidence
+  counts and history.available=false. No change history is reconstructed.
+/incidents/{id}/detections: page,page_size,node,prediction,from,to; only the
+  detection IDs referenced by this incident, not all activity from its IP.
+/detections: page,page_size,q,source_ip,node,prediction,attack_type,event_id,
+  risk_min,risk_max,from,to,sort (timestamp,risk_score,id),order (asc,desc).
+/detections/{id}: detection and correlation_at_ingestion from a saved snapshot,
+  or null when absent. No correlation calculation occurs on a dashboard read.
+/nodes: from,to; health probe results plus stored activity for the three nodes.
+/analytics/severity: from,to; current incident severity distribution, using
+  incident creation time to select records, including unknown legacy labels.
+/analytics/trends: from,to,interval (hour,day); UTC buckets, detections by node,
+  incidents created and their CURRENT severity, including empty buckets.
+
+Response contracts
+------------------
+Success: {data: <object>, meta: {generated_at: <UTC ISO timestamp>, filters: {...}}}
+Lists: data={items:[...]}; meta additionally includes pagination:
+  {page,page_size,total_items,total_pages}.
+Empty lists return 200 with items=[] and total_pages=0.
+Errors: {error:{code,message,details?:{field}}}; 400 invalid query, 403 denied
+access/origin, 404 missing record/route, 405 unsupported method, 503 database
+unavailable/schema not ready/result group limit, 500 unexpected error.
+Responses never return credentials, SQL or internal exception details.
+Allowed-origin responses include that exact origin, never '*'. No cookies or
+Authorization headers are required or granted by these development APIs.
+
+Overview data:
+  detections={total,prediction_1,prediction_0,with_triggered_rules,distinct_source_ips}
+  incidents={total,unresolved,by_status:{label:count},by_severity:{label:count}}
+Incident summary fields:
+  id,source_ip,alert_name,severity,correlation_risk_score,status,verdict,
+  nodes_involved,attack_types,multi_stage_attack,event_time,alert_time,last_updated
+Incident detail data:
+  incident=<summary plus description,triggered_rules,detection_ids>
+  related_detections={referenced_count,available_count,missing_count}
+  history={available:false,items:[],reason:<explanation>}
+Detection fields:
+  id,event_id,node,source_ip,prediction,attack_type,ml_confidence,risk_score,
+  triggered_rules,timestamp. Legacy event_id remains null.
+Detection detail data: {detection:<detection>,correlation_at_ingestion:<object|null>}
+Node data: {items:[{node,health:{status,checked_at,http_status},
+  stored_activity:{detection_count,latest_event_timestamp},telemetry_available:false}]}
+  health.status: healthy,unreachable,invalid_response,not_configured.
+Severity data: {basis:'current_incident_severity',time_field:'alert_time',
+  total,items:[{severity,count}]}; four standard categories plus legacy labels.
+Trends data: {interval,timezone:'UTC',items:[{bucket_start,
+  detections:{total,by_node:{node:count}},incidents_created,
+  incidents_by_current_severity:{severity:count}}]}
+
+Query semantics and limits
+--------------------------
+Page defaults to 1; size defaults to 25, maximum 100; maximum page 100000.
+Sort defaults to newest first, with ID as a deterministic tie breaker.
+q is literal case-insensitive text, maximum 200 characters: incident alert
+name/source IP or detection attack type/source IP. Wildcards are escaped.
+Other string filters are exact matches bounded by their database field widths.
+Dates must include a timezone; output is UTC. Intervals are [from,to).
+Lists without date filters include all records (including future event times).
+Overview, nodes and analytics default to the previous 24 hours. Supplying only
+to selects the preceding 24 hours; supplying only from uses now for to.
+Detections use timestamp; incidents use alert_time. Event time, creation time
+and last update are separate fields and are not substituted for one another.
+Latest stored event time is not a heartbeat or proof that a node is available.
+Unresolved means stored status != RESOLVED; prediction=1 is not substituted
+for rule evidence. Counts, severity, scores and snapshots are not recalculated.
+Trend ranges are limited to 1000 aligned UTC buckets; the first bucket may
+start before from, but only events within [from,to) contribute. Grouped results
+are capped (1000 summary groups, 100000 trend groups) with an explicit error
+rather than silent truncation. SQL statement timeout also bounds scans.
+Unknown/repeated query parameters are rejected. Risk bounds must be finite
+numbers from 0 to 100. UUIDs are validated; sorting is allowlisted. SQL values
+are bound parameters. Incident evidence membership is computed in SQL.
+
+Read-only implementation and verification
+----------------------------------------
+Each successful request uses a separate PostgreSQL REPEATABLE READ, READ ONLY
+transaction, with local statement timeout and UTC settings. Schema readiness
+is checked in that same transaction. Transactions roll back after serialization
+and on errors; the ingestion ORM session is never flushed or committed.
+No migrations, schema writes, sequence advances, correlation calls or incident
+updates are performed. Multi-request pages may reflect legitimate concurrent
+ingestion; each individual response uses a consistent database snapshot.
+
+Run from D:\Fyp:
+  .\venv\Scripts\python.exe -B -u tests/run_postgres_tests.py
+This starts a fresh temporary PostgreSQL cluster and isolated schemas; it never
+loads the production .env or connects to fyp_soc. The runner removes only its
+own temporary cluster. Dashboard tests seed synthetic records ONLY there,
+compare actual query results, verify rows and sequences are unchanged, and
+prove PostgreSQL rejects an attempted write inside the read-only boundary.
+Health success/error/timeout responses are controlled in regression tests;
+no live packet collection, enforcement or production services are required.
+
+Remaining boundaries
+--------------------
+No React application is created in Step 1. No new schema or indexes are added.
+Large datasets may require approved index work later; timed-out queries return
+503 rather than bypassing limits. No historical incident severity/status log,
+node heartbeat/resource telemetry, AI decisions or approval records exist.
+Internal canonical payloads and cached retry responses are not exposed; only
+their saved correlation object is available on the detection detail endpoint.
