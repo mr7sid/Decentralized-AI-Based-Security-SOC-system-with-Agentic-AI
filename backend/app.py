@@ -3,6 +3,9 @@ import os
 
 from dotenv import load_dotenv
 from flask import Flask, request, jsonify
+from sqlalchemy import text
+from sqlalchemy.engine import URL
+from sqlalchemy.exc import SQLAlchemyError
 
 from database.db import db
 from backend.ingestion import ingest_detection
@@ -31,13 +34,16 @@ DB_HOST = os.getenv("DB_HOST")
 DB_PORT = os.getenv("DB_PORT")
 DB_NAME = os.getenv("DB_NAME")
 
-app.config["SQLALCHEMY_DATABASE_URI"] = (
-    f"postgresql://{DB_USER}:{DB_PASSWORD}"
-    f"@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+app.config["SQLALCHEMY_DATABASE_URI"] = URL.create(
+    "postgresql", username=DB_USER, password=DB_PASSWORD,
+    host=DB_HOST, port=int(DB_PORT) if DB_PORT else None, database=DB_NAME,
 )
 
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"isolation_level": "READ COMMITTED"}
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "isolation_level": "READ COMMITTED", "pool_pre_ping": True,
+    "connect_args": {"connect_timeout": 5},
+}
 
 
 # Connect SQLAlchemy with our Flask application.
@@ -57,6 +63,16 @@ db.init_app(app)
 
 @app.route("/health", methods=["GET"])
 def health_check():
+    # An independent read-only connection avoids touching ingestion sessions.
+    # This verifies connectivity, not that the schema migration was applied.
+    try:
+        with db.engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        return jsonify({
+            "status": "degraded", "service": "central_soc_backend",
+            "database": "unavailable"
+        }), 503
 
     return jsonify({
         "status": "running",

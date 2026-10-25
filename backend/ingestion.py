@@ -17,6 +17,15 @@ from backend.incidents.manager import create_or_update_incident
 from backend.nodes.event_identity import parse_event_id
 
 
+def _validate_text(value):
+    if "\x00" in value:
+        raise ValueError("Security-event text must not contain NUL characters.")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError("Security-event text must be valid Unicode.") from error
+
+
 def canonicalize(payload):
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object.")
@@ -28,6 +37,7 @@ def canonicalize(payload):
     for name, limit in (("node", 50), ("source_ip", 45), ("attack_type", 100)):
         if not isinstance(payload[name], str) or not payload[name].strip() or len(payload[name]) > limit:
             raise ValueError(f"{name} must be a non-empty string of at most {limit} characters.")
+        _validate_text(payload[name])
     canonical_ip = str(ip_address(payload["source_ip"]))
     prediction = payload["prediction"]
     if isinstance(prediction, bool) or prediction not in (0, 1):
@@ -46,6 +56,8 @@ def canonicalize(payload):
     rules = payload["triggered_rules"]
     if not isinstance(rules, list) or any(not isinstance(rule, str) for rule in rules):
         raise ValueError("triggered_rules must be a list of strings.")
+    for rule in rules:
+        _validate_text(rule)
     if not isinstance(payload["timestamp"], str):
         raise ValueError("timestamp must be an ISO-8601 string.")
     timestamp = datetime.fromisoformat(payload["timestamp"].replace("Z", "+00:00"))
@@ -59,6 +71,7 @@ def canonicalize(payload):
         if name in payload:
             if not isinstance(payload[name], str):
                 raise ValueError(f"{name} must be a string when supplied.")
+            _validate_text(payload[name])
             canonical[name] = payload[name]
     return parse_event_id(payload.get("event_id")), canonical, timestamp
 
@@ -139,6 +152,7 @@ def ingest_detection(payload):
                 return _replay(existing, canonical)
         except Exception:
             db.session.rollback()
+        db.session.rollback()  # Also close an unsuccessful winner-lookup transaction.
         current_app.logger.exception("Detection uniqueness/transaction failure")
         return jsonify({"error": "Detection processing failed."}), 500
     except Exception:

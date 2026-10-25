@@ -104,6 +104,86 @@ class PostgreSQLMigrationTests(unittest.TestCase):
                 db.session.remove()
                 db.engine.dispose()
 
+    def test_incompatible_existing_column_rolls_back_other_additions(self):
+        with self.engine.begin() as conn:
+            conn.execute(text("ALTER TABLE detections ADD COLUMN event_id TEXT NULL"))
+        with self.assertRaises(RuntimeError):
+            with self.engine.begin() as conn:
+                upgrade(conn)
+        with self.engine.connect() as conn:
+            names = {item["name"] for item in inspect(conn).get_columns("detections")}
+            self.assertNotIn("canonical_payload", names)
+            self.assertEqual(conn.execute(text("SELECT count(*) FROM detections")).scalar_one(), 1)
+
+    def test_wrong_named_constraint_is_rejected_without_record_changes(self):
+        with self.engine.begin() as conn:
+            conn.execute(text("ALTER TABLE detections ADD CONSTRAINT uq_detections_node_event_id UNIQUE (node)"))
+        with self.assertRaises(RuntimeError):
+            with self.engine.begin() as conn:
+                upgrade(conn)
+        with self.engine.connect() as conn:
+            self.assertNotIn("event_id", {item["name"] for item in inspect(conn).get_columns("detections")})
+            self.assertEqual(conn.execute(text("SELECT count(*) FROM detections")).scalar_one(), 1)
+
+    def test_nulls_not_distinct_constraint_is_rejected(self):
+        with self.engine.begin() as conn:
+            conn.execute(text("ALTER TABLE detections ADD COLUMN event_id UUID NULL"))
+            conn.execute(text("ALTER TABLE detections ADD CONSTRAINT uq_detections_node_event_id UNIQUE NULLS NOT DISTINCT (node, event_id)"))
+        with self.assertRaises(RuntimeError):
+            with self.engine.begin() as conn:
+                upgrade(conn)
+        with self.engine.connect() as conn:
+            self.assertNotIn("canonical_payload", {item["name"] for item in inspect(conn).get_columns("detections")})
+
+    def test_backup_archive_restores_legacy_rows_and_sequence_in_separate_database(self):
+        import hashlib
+        from pathlib import Path
+        import shutil
+        import subprocess
+        import tempfile
+        from sqlalchemy.engine import make_url
+        url = make_url(os.environ["SOC_TEST_POSTGRES_URL"])
+        self.assertTrue(url.database.startswith("soc_phase5_test_"))
+        name = "soc_restore_test_" + uuid4().hex
+        binary_dir = os.environ.get("SOC_TEST_POSTGRES_BIN")
+        dump = str(Path(binary_dir) / "pg_dump.exe") if binary_dir else shutil.which("pg_dump")
+        restore = str(Path(binary_dir) / "pg_restore.exe") if binary_dir else shutil.which("pg_restore")
+        self.assertTrue(dump and restore, "Backup verification requires PostgreSQL client tools")
+        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        with self.engine.connect() as conn:
+            before = dict(conn.execute(text("SELECT * FROM detections")).mappings().one())
+        restored = None
+        created = False
+        try:
+            with tempfile.TemporaryDirectory(prefix="soc-backup-test-") as directory:
+                target = (Path(directory).resolve() / "controlled.dump").resolve()
+                self.assertEqual(target.parent, Path(directory).resolve())
+                subprocess.run([dump, "--dbname", str(url), "--format=custom", "--schema", self.schema,
+                                "--file", str(target)], check=True, capture_output=True, creationflags=flags)
+                checksum = hashlib.sha256(target.read_bytes()).hexdigest()
+                listing = subprocess.run([restore, "--list", str(target)], check=True, capture_output=True,
+                                         creationflags=flags, text=True)
+                self.assertIn("TABLE DATA", listing.stdout)
+                with self.admin.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                    conn.execute(text(f'CREATE DATABASE "{name}" TEMPLATE template0'))
+                created = True
+                verify_url = url.set(database=name)
+                subprocess.run([restore, "--dbname", str(verify_url), "--no-owner", "--no-privileges",
+                                "--exit-on-error", "--single-transaction", str(target)],
+                               check=True, capture_output=True, creationflags=flags)
+                self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), checksum)
+                restored = create_engine(verify_url, connect_args={"options": f"-csearch_path={self.schema}"})
+                with restored.connect() as conn:
+                    after = dict(conn.execute(text("SELECT * FROM detections")).mappings().one())
+                    self.assertEqual(after, before)
+                    self.assertGreaterEqual(conn.execute(text("SELECT last_value FROM detections_id_seq")).scalar_one(), after["id"])
+        finally:
+            if restored is not None:
+                restored.dispose()
+            if created:
+                with self.admin.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                    conn.execute(text(f'DROP DATABASE "{name}"'))
+
 
 if __name__ == "__main__":
     unittest.main()

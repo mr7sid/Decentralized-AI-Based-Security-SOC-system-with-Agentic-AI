@@ -34,7 +34,8 @@ def upgrade(connection):
         connection.execute(text(
             f"ALTER TABLE detections ADD CONSTRAINT {CONSTRAINT} UNIQUE (node, event_id)"
         ))
-    elif named["column_names"] != ["node", "event_id"]:
+    elif (named["column_names"] != ["node", "event_id"]
+          or named.get("dialect_options", {}).get("postgresql_nulls_not_distinct", False)):
         raise RuntimeError("Unexpected event identity constraint; migration rolled back.")
 
 
