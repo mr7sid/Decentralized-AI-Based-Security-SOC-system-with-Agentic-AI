@@ -1,11 +1,11 @@
-SOC DASHBOARD - PHASE 8 STEP 3
+SOC DASHBOARD - PHASE 8 STEP 4
 ================================
 
 Scope
 -----
 React/JSX, Vite, Tailwind CSS, React Router, Recharts and Lucide React.
-The Command Center is connected to five existing read-only dashboard APIs.
-Other pages remain foundation shells. No sample detections, incidents, AI
+The Command Center and incident workspaces use the existing read-only APIs.
+Detection and node workspaces remain foundation shells. No sample detections, incidents, AI
 decisions or approvals ship in application code. Visual test fixtures live only
 under tests/browser and are intercepted in the browser, never sent to Flask.
 
@@ -38,7 +38,8 @@ local frontend origin when needed (see docs/dashboard_api.txt). Never enable
 wildcard CORS. Do not put DB credentials or secrets into Vite variables.
 
 Entering the Command Center fetches overview, trends, severity, recent incidents
-and nodes. Other page shells send no record requests. The topbar reports the
+and nodes. Incident pages fetch stored incidents and linked evidence. Other
+page shells send no record requests. The topbar reports the
 Command Center's API availability, not independent database/schema health.
 Node availability comes from the nodes API's point-in-time health probes.
 Use an isolated backend/test database for further integration verification.
@@ -56,9 +57,9 @@ Routes
 ------
 / redirects to /command-center
 /command-center      SOC Command Center (connected)
-/incidents           Incident Management
-/investigation       Incident Investigation entry shell
-/incidents/:id       Incident Investigation deep-link shell
+/incidents           Incident Management (connected)
+/investigation       Incident Investigation entry (select a record)
+/incidents/:id       Incident Investigation (connected)
 /detections          Detection Explorer
 /nodes               Node Monitoring
 /ai-operations       Agentic AI Operations - explicitly not implemented
@@ -212,7 +213,7 @@ The production application uses the real approved GET API contracts with no
 fixture fallback. Backend endpoint/database verification remains covered by
 the previously accepted Step 1 tests; it was not rerun as live integration here.
 
-Final Step 3 verification results
+Historical Step 3 verification results
 -------------------------------
 Production build: PASS, without the earlier oversized-chunk warning after
 route-level lazy loading (application ~300KB, Command Center ~390KB minified).
@@ -233,3 +234,121 @@ certification is claimed. The Vite test server is stopped; ports 5173 and 4173
 are no longer listening. All three model artifact hashes are unchanged.
 No backend files or PostgreSQL records were modified. Step 2's 20 files were
 committed separately as 46471f8. Step 3 changes are left uncommitted for review.
+
+Step 4 - Incident management and investigation
+----------------------------------------------
+The approved Step 3 Command Center and naming changes were committed as
+e53b349 on repair/auth-phase2 (18 frontend files). Step 4 stays uncommitted.
+
+Integrated GET endpoints:
+  /api/dashboard/incidents
+  /api/dashboard/incidents/{id}
+  /api/dashboard/incidents/{id}/detections
+No mutation or action endpoints are called. No backend contracts are changed.
+
+Incident list:
+  Real records, stored severity/status/verdict, source IP, contributing nodes,
+  correlation score, creation and update times. Whole-row pointer navigation
+  and ordinary keyboard-accessible links open the investigation page.
+  Filters are applied explicitly: q (alert name/IP), severity, status, node,
+  exact source IP and exact verdict. No unsupported fields are forwarded.
+  Created time, updated time and correlation score can be sorted on the server.
+  Server pagination supports 10/25/50/100 records per page and resets to page 1
+  on applied filter, sort or page-size changes. Reset also clears unapplied
+  local drafts. Counts are API pagination totals, not global SOC statistics.
+  Date presets reuse Command Center UTC range calculations, plus all-time or
+  custom UTC boundaries. Incident dates select alert_time (creation time).
+  Applied view settings live in the URL and are retained when returning from
+  an investigation opened from the list.
+
+Investigation:
+  Full stored incident assessment, current severity/status/score/verdict, source
+  IP, node membership, attack types, triggered rules and multi-stage flag.
+  Recorded event_time, alert_time and last_updated are separate defined fields,
+  not an inferred timeline. Incident change history is explicitly unavailable.
+  Related evidence is obtained only from the incident's stored detection IDs.
+  Referenced, available and missing counts come from the API. Missing references
+  are reported without changing records or creating replacement evidence.
+  Evidence has server pagination, node/prediction filters and date filtering
+  by detection timestamp. Its default is ALL linked event times, independent
+  of the incident-list time range. Backend ordering is newest detection first.
+  Native expandable details show node, attack type, IP, event time, UUID,
+  raw prediction, raw stored confidence/risk and triggered rules. Legacy NULL
+  UUIDs are labeled "Not supplied (legacy record)". No usernames or other raw
+  collector fields absent from the DTO are invented.
+  A missing ID opens an entry view; invalid IDs cause no network requests;
+  nonexistent IDs show a not-found view and do not request linked evidence.
+  No investigation notes, AI decisions, approvals or response actions exist.
+
+Read lifecycle:
+  useReadOnlyResource centralizes cancellation and state handling for the new
+  pages. Manual refresh is the default. The list optionally refreshes at one-
+  or five-minute intervals AFTER each cycle completes. Requests and timers are
+  cancelled on view/filter changes and unmount. Hidden/offline states suspend
+  reads; visibility/online recovery retries. Failures/offline/key changes clear
+  previous data rather than presenting it as current. Detail and evidence
+  errors remain separate. Refresh incident reloads its assessment and evidence;
+  Refresh evidence reloads only the current evidence page.
+  No frontend dependencies were added. Shared table extensions are optional;
+  Command Center behavior, design tokens and styles are preserved.
+
+Step 4 changed-file inventory (paths relative to frontend)
+---------------------------------------------------------
+Created:
+  src/components/IncidentControls.jsx
+  src/hooks/useReadOnlyResource.js
+  src/pages/IncidentManagement.jsx
+  src/pages/IncidentInvestigation.jsx
+  src/services/incidents.js
+  src/styles/incidents.css
+  tests/incidents.test.js
+  tests/browser/incident-fixtures.js
+  tests/browser/incidents.spec.js
+Modified:
+  README.txt
+  src/App.jsx
+  src/components/ui.jsx
+  src/layouts/AppLayout.jsx
+  src/pages/pages.jsx
+  tests/browser/foundation.spec.js
+
+Verification boundary:
+  Application pages consume actual API responses; there is no fixture fallback.
+  Playwright intercepts provide synthetic records ONLY in tests. They never
+  write those records to PostgreSQL or call the Flask backend. No fyp_soc
+  connection or live backend/database integration was performed in Step 4.
+  Browser checks use installed headless Chrome; real devices, other browser
+  engines and manual screen-reader certification are outside this verification.
+  On narrow screens the table scrolls locally; the document does not overflow.
+  Authentication is still required before any public/shared deployment.
+
+Step 4 final verification
+-------------------------
+Production build: PASS. Unit tests: 14 passed, 0 failed. Full frontend browser
+suite: 32 passed, 0 failed (12 Command Center, 8 foundation, 12 incident tests).
+Coverage includes server-side search/filter/sort/pagination, stored evidence,
+legacy NULL UUID, missing and invalid IDs, loading/empty/error/offline/recovery,
+separate detail/evidence failures, cancelling reads on navigation, and stopping
+automatic refresh when leaving the incident page. All four widths pass document
+overflow, pagination containment and automated axe WCAG A/AA checks.
+
+Eight incident screenshots were generated (synthetic test data only):
+  test-results/screenshots/incidents-management-desktop.png
+  test-results/screenshots/incidents-management-tablet.png
+  test-results/screenshots/incidents-management-mobile.png
+  test-results/screenshots/incidents-management-small-mobile.png
+  test-results/screenshots/incidents-investigation-desktop.png
+  test-results/screenshots/incidents-investigation-tablet.png
+  test-results/screenshots/incidents-investigation-mobile.png
+  test-results/screenshots/incidents-investigation-small-mobile.png
+Desktop and mobile screenshots of both pages were visually inspected. Timestamp
+definition-list semantics, unapplied-filter reset behavior and mobile pagination
+clipping were corrected before final verification. Investigation snapshots are
+captured from the top of the page after expanding the first evidence record.
+
+The existing port-5173 development server was not stopped or repurposed. Browser
+tests used the ignored temporary logs/frontend-naming.config.mjs on port 5183;
+the temporary server was stopped after verification. No Flask/PostgreSQL service
+or collector was started. All model hashes match their previously recorded
+values, and backend code, schema, stored records and detection policies remain
+unchanged. Step 4 files are uncommitted, awaiting approval before Step 5.

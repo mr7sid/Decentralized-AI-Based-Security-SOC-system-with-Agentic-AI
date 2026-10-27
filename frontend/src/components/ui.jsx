@@ -66,10 +66,10 @@ export function Skeleton({ lines = 3 }) {
     {Array.from({ length: lines }, (_, index) => <div key={index} className="skeleton" style={{ width: index === lines - 1 ? '64%' : '100%' }} />)}</div>
 }
 
-export function DataTable({ columns, rows = [], rowKey = 'id', empty }) {
+export function DataTable({ columns, rows = [], rowKey = 'id', empty, onRowClick }) {
   return <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable data table">
-    <table><thead><tr>{columns.map(column => <th key={column.key} scope="col" className={column.align === 'right' ? 'text-right' : ''}>{column.label}</th>)}</tr></thead>
-      <tbody>{rows.map(row => <tr key={row[rowKey]}>{columns.map(column => <td key={column.key} className={`${column.mono ? 'mono' : ''} ${column.align === 'right' ? 'text-right' : ''}`}>
+    <table><thead><tr>{columns.map(column => <th key={column.key} scope="col" aria-sort={column.sortDirection} className={column.align === 'right' ? 'text-right' : ''}>{column.renderHeader ? column.renderHeader() : column.label}</th>)}</tr></thead>
+      <tbody>{rows.map(row => <tr key={row[rowKey]} onClick={onRowClick ? event => { if (!event.target.closest('a,button,input,select,summary') && !window.getSelection()?.toString()) onRowClick(row) } : undefined}>{columns.map(column => <td key={column.key} className={`${column.mono ? 'mono' : ''} ${column.align === 'right' ? 'text-right' : ''}`}>
         {column.render ? column.render(row[column.key], row) : row[column.key] ?? '—'}</td>)}</tr>)}
         {!rows.length && <tr><td colSpan={columns.length} className="empty-cell">{empty}</td></tr>}
       </tbody></table>

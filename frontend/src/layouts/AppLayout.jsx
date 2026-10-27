@@ -78,7 +78,7 @@ export default function AppLayout() {
     {mobileOpen && <Dialog title="Navigation" className="navigation-dialog" restoreFocusTo={dialogTrigger} onClose={() => setMobileOpen(false)}><Sidebar onNavigate={() => setMobileOpen(false)} /></Dialog>}
     {helpOpen && <Dialog title="About this workspace" restoreFocusTo={dialogTrigger} onClose={() => setHelpOpen(false)}>
       <div className="dialog-content"><Badge tone="accent">Command Center · Step 3</Badge><h3>A workspace grounded in security evidence.</h3>
-        <p>Decentralized AI SOC System with Agentic AI. The Command Center reads real dashboard APIs. Other record views remain foundation shells.</p>
+        <p>Decentralized AI SOC System with Agentic AI. The Command Center and incident workspaces read real dashboard APIs. Detection and node workspaces remain foundation shells.</p>
         <div className="info-line"><Globe size={17} /><div><strong>Local access only</strong><p>Authentication is not implemented. Do not publish, share, or expose this development console through a tunnel.</p></div></div>
         <div className="info-line"><Activity size={17} /><div><strong>Read-only dashboard updates</strong><p>The Command Center fetches on entry and refreshes at your chosen interval while visible. Other page shells do not request records. No security action is enabled.</p></div></div>
         <p className="keyboard-note"><kbd>[</kbd> Collapse or expand desktop navigation</p>

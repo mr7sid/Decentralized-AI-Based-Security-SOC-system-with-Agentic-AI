@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { installFixtures } from './command-fixtures'
+import { installIncidentFixtures } from './incident-fixtures'
 
-test.beforeEach(async ({ page }) => { await installFixtures(page) })
+test.beforeEach(async ({ page }) => { await installFixtures(page); await installIncidentFixtures(page) })
 
 const routes = [
   ['/command-center', 'SOC command center'], ['/incidents', 'Incident management'],
@@ -29,7 +30,7 @@ test('desktop navigation, sidebar collapse, deep links, and dashboard-only reque
   await expect(page.locator('.app-layout')).toHaveClass(/sidebar-collapsed/)
   await page.getByRole('button', { name: 'Expand sidebar' }).click()
   await page.goto('/incidents/123')
-  await expect(page.getByText('Incident reference: 123')).toBeVisible()
+  await expect(page.getByText('Incident not found', { exact: true })).toBeVisible()
   await expect(page.locator('.desktop-sidebar .nav-link.active')).toHaveCount(1)
   await page.goto('/does-not-exist')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
@@ -72,15 +73,15 @@ test('mobile navigation and workspace dialog trap focus and close with Escape', 
   await expect(page.getByRole('button', { name: 'Workspace information' })).toBeFocused()
 })
 
-test('filters reset honestly without fetching records or inventing counts', async ({ page }) => {
+test('incident filters reset to real server-side results', async ({ page }) => {
   await page.goto('/incidents')
   await page.getByRole('searchbox', { name: 'Search incidents' }).fill('192.0.2.1')
   await page.getByRole('combobox', { name: 'Severity' }).selectOption('HIGH')
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
   await expect(page.getByRole('searchbox')).toHaveValue('')
-  await expect(page.getByRole('combobox', { name: 'Severity' })).toHaveValue('all')
-  await expect(page.getByText('Record count unavailable')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled()
+  await expect(page.getByRole('combobox', { name: 'Severity' })).toHaveValue('')
+  await expect(page.getByText('31 matching records')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Next page' })).toBeEnabled()
 })
 
 test('Command Center reports API availability and safe failure states', async ({ page }) => {

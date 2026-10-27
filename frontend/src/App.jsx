@@ -2,9 +2,12 @@ import { Component, lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './layouts/AppLayout'
 import { ConnectionProvider } from './hooks/useConnection'
-import { RecordExplorer, Investigation, NodeMonitoring, FutureCapability, NotFound } from './pages/pages'
+import { RecordExplorer, NodeMonitoring, FutureCapability, NotFound } from './pages/pages'
 import { Skeleton } from './components/ui'
 const CommandCenter = lazy(() => import('./pages/CommandCenter'))
+const IncidentManagement = lazy(() => import('./pages/IncidentManagement'))
+const IncidentInvestigation = lazy(() => import('./pages/IncidentInvestigation'))
+const loadingPage = <div className="page"><Skeleton lines={4} /></div>
 
 class ErrorBoundary extends Component {
   state = { failed: false }
@@ -19,9 +22,9 @@ export default function App() {
   return <ErrorBoundary><BrowserRouter><ConnectionProvider><Routes><Route element={<AppLayout />}>
     <Route index element={<Navigate to="/command-center" replace />} />
     <Route path="command-center" element={<Suspense fallback={<div className="page"><Skeleton lines={4} /></div>}><CommandCenter /></Suspense>} />
-    <Route path="incidents" element={<RecordExplorer key="incidents" kind="incidents" />} />
-    <Route path="incidents/:incidentId" element={<Investigation />} />
-    <Route path="investigation" element={<Investigation />} />
+    <Route path="incidents" element={<Suspense fallback={loadingPage}><IncidentManagement /></Suspense>} />
+    <Route path="incidents/:incidentId" element={<Suspense fallback={loadingPage}><IncidentInvestigation /></Suspense>} />
+    <Route path="investigation" element={<Suspense fallback={loadingPage}><IncidentInvestigation /></Suspense>} />
     <Route path="detections" element={<RecordExplorer key="detections" kind="detections" />} />
     <Route path="nodes" element={<NodeMonitoring />} />
     <Route path="ai-operations" element={<FutureCapability />} />

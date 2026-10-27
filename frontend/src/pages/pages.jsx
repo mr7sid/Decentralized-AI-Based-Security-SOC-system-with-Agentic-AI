@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Activity, ArrowRight, ArrowUpRight, Boxes, CalendarDays, CircleDot, Database, FileSearch, Fingerprint,
   GitPullRequestArrow, Layers, LockKeyhole, Network, Radio, RefreshCw, ScanLine, Search, Server, Shield, ShieldCheck, Sparkles, Workflow } from 'lucide-react'
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Pagination, SearchInput, Select, Skeleton } from '../components/ui'
@@ -35,17 +35,6 @@ export function RecordExplorer({ kind }) {
         description={incident ? 'Stored incidents will appear here once the data view is connected. No incident records have been requested.' : 'Explore real detections, rule evidence, and model scores when the data view is connected in Step 3.'} action={<span className="empty-tag"><Database size={12} /> Awaiting data integration</span>} />} />
       <Pagination />
     </Card><div className="context-note"><LockKeyhole size={14} /><p>This workspace is read-only. Status changes, response actions, and enforcement are not available.</p></div>
-  </div>
-}
-
-export function Investigation() {
-  const { incidentId } = useParams()
-  return <div className="page"><PageHeader title="Incident investigation" description="Follow the evidence across your distributed detection layers."><Link to="/incidents" className="button button-secondary">Incident register <ArrowUpRight size={14} /></Link></PageHeader><FoundationNote />
-    <div className="investigation-grid"><Card title="Investigation canvas" subtitle={incidentId ? `Incident reference: ${incidentId.slice(0, 32)}` : 'Select an incident to begin'}>
-      <EmptyState icon={ScanLine} title={incidentId ? 'Incident data is not loaded' : 'Every investigation starts with evidence.'} description="The investigation view will bring together stored incident context, linked detections, rules, and event timestamps. Select a real record after Step 3 integration."
-        action={<Link to="/incidents" className="button button-primary">Browse incidents <ArrowRight size={14} /></Link>} />
-    </Card><Card title="Evidence context" subtitle="The record remains the source of truth."><div className="evidence-sections">{[[ShieldCheck, 'Incident context', 'Stored severity, score, and status'], [Fingerprint, 'Related detections', 'Linked evidence across the three nodes'], [Activity, 'Event timestamps', 'Event, creation, and last-update times']].map(([Icon, title, desc]) => <div className="info-line" key={title}><Icon size={17} /><div><strong>{title}</strong><p>{desc}</p></div></div>)}
-      <div className="honesty-note">A historical change log is not stored by the backend. The interface will not reconstruct one.</div></div></Card></div>
   </div>
 }
 
