@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { installFixtures } from './command-fixtures'
+
+test.beforeEach(async ({ page }) => { await installFixtures(page) })
 
 const routes = [
   ['/command-center', 'SOC command center'], ['/incidents', 'Incident management'],
@@ -7,7 +10,7 @@ const routes = [
   ['/nodes', 'Node monitoring'], ['/ai-operations', 'Agentic AI operations'], ['/approvals', 'Human approval center'],
 ]
 
-test('desktop navigation, sidebar collapse, deep links, and explicit-only requests', async ({ page }) => {
+test('desktop navigation, sidebar collapse, deep links, and dashboard-only requests', async ({ page }) => {
   const requests = [], errors = []
   page.on('request', request => { if (/\/(api|health|ready)(\/|$)/.test(new URL(request.url()).pathname)) requests.push(request.url()) })
   page.on('pageerror', error => errors.push(error.message))
@@ -17,6 +20,9 @@ test('desktop navigation, sidebar collapse, deep links, and explicit-only reques
   for (const [path, title] of routes) {
     await page.locator(`.desktop-sidebar .nav-link[href="${path}"]`).click()
     await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
+    await expect(page).toHaveTitle('Decentralized AI SOC')
+    await expect(page.locator('body')).not.toContainText(/AEGIS/i)
+    await expect(page.locator('.desktop-sidebar .brand')).toHaveAccessibleName('SOC Dashboard')
     await expect(page.locator('.desktop-sidebar .nav-link.active')).toHaveCount(1)
   }
   await page.getByRole('button', { name: 'Collapse sidebar' }).click()
@@ -27,7 +33,7 @@ test('desktop navigation, sidebar collapse, deep links, and explicit-only reques
   await expect(page.locator('.desktop-sidebar .nav-link.active')).toHaveCount(1)
   await page.goto('/does-not-exist')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
-  expect(requests).toEqual([])
+  expect(requests.every(url => new URL(url).pathname.startsWith('/api/dashboard/'))).toBe(true)
   expect(errors).toEqual([])
 })
 
@@ -59,6 +65,8 @@ test('mobile navigation and workspace dialog trap focus and close with Escape', 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: 'Workspace information' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('dialog')).toContainText('Decentralized AI SOC System with Agentic AI')
+  await expect(page.getByRole('dialog')).not.toContainText(/AEGIS/i)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Workspace information' })).toBeFocused()
@@ -75,20 +83,11 @@ test('filters reset honestly without fetching records or inventing counts', asyn
   await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled()
 })
 
-test('connection checks show loading, separate health/readiness, and safe failure states', async ({ page }) => {
-  // Explicit test-only HTTP fixtures; never shipped as application data.
-  await page.route('**/health', async route => {
-    await new Promise(resolve => setTimeout(resolve, 300))
-    await route.fulfill({ json: { database: 'connected' } })
-  })
-  await page.route('**/ready', route => route.fulfill({ json: { schema: 'ready' } }))
+test('Command Center reports API availability and safe failure states', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Check connection' }).click()
-  await expect(page.getByRole('button', { name: 'Checking…' })).toBeDisabled()
-  await expect(page.getByRole('status').filter({ hasText: 'Backend ready' })).toBeVisible()
-  await page.unroute('**/ready')
-  await page.route('**/ready', route => route.fulfill({ status: 503, json: { error: { message: 'Schema is not ready.' } } }))
-  await page.getByRole('button', { name: 'Check connection' }).click()
-  await expect(page.getByRole('alert')).toContainText('Schema is not ready.')
-  await expect(page.getByText('Not ready', { exact: true })).toBeVisible()
+  await expect(page.getByText('Dashboard APIs responding', { exact: false })).toBeVisible()
+  await page.route('**/api/dashboard/**', route => route.fulfill({ status: 503, json: { error: { message: 'Schema is not ready.' } } }))
+  await page.getByRole('button', { name: 'Refresh data' }).click()
+  await expect(page.getByText('Dashboard data is unavailable', { exact: false })).toBeVisible()
+  await expect(page.locator('.cc-page')).toContainText('Schema is not ready.')
 })

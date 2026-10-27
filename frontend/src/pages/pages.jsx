@@ -3,8 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { Activity, ArrowRight, ArrowUpRight, Boxes, CalendarDays, CircleDot, Database, FileSearch, Fingerprint,
   GitPullRequestArrow, Layers, LockKeyhole, Network, Radio, RefreshCw, ScanLine, Search, Server, Shield, ShieldCheck, Sparkles, Workflow } from 'lucide-react'
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Pagination, SearchInput, Select, Skeleton } from '../components/ui'
-import ChartFrame from '../components/ChartFrame'
-import { useConnection } from '../hooks/useConnection'
+
+
 
 function PageHeader({ eyebrow = 'Security operations', title, description, children }) {
   return <div className="page-header"><div><div className="page-eyebrow"><span />{eyebrow}</div><h1>{title}</h1><p>{description}</p></div><div className="page-actions">{children}</div></div>
@@ -12,53 +12,6 @@ function PageHeader({ eyebrow = 'Security operations', title, description, child
 
 function FoundationNote() {
   return <div className="foundation-note"><CircleDot size={14} /><span>Interface foundation <span className="note-dot">·</span> Stored-data views connect in Step 3. No sample security data is shown.</span></div>
-}
-
-function ConnectionButton() {
-  const connection = useConnection()
-  return <Button icon={RefreshCw} onClick={connection.check} disabled={connection.status === 'checking'} className={connection.status === 'checking' ? 'is-checking' : ''}>
-    {connection.status === 'checking' ? 'Checking…' : 'Check connection'}</Button>
-}
-
-function ConnectionPanel() {
-  const connection = useConnection()
-  const checked = connection.status !== 'idle' && connection.status !== 'checking'
-  return <Card title="Workspace readiness" subtitle="An explicit check of the central backend." className="readiness-panel">
-    <div className="readiness-content">{connection.status === 'checking' ? <Skeleton lines={2} /> : <>
-      <div className="readiness-row"><span><Database size={15} /> Database connectivity</span><Badge tone={connection.database === 'Connected' ? 'success' : 'neutral'} dot>{connection.database}</Badge></div>
-      <div className="readiness-row"><span><Layers size={15} /> Schema readiness</span><Badge tone={connection.schema === 'Ready' ? 'success' : 'neutral'} dot>{connection.schema}</Badge></div>
-    </>}
-      {connection.error && <ErrorState message={connection.error} onRetry={connection.check} />}
-      <p className="readiness-footnote">{checked ? <>Checked <time className="mono" dateTime={connection.checkedAt}>{new Date(connection.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>. Detection-node health is checked separately.</> : 'No automatic polling. Your services stay under your control.'}</p>
-    </div>
-  </Card>
-}
-
-function ArchitectureMap() {
-  const sources = [
-    { icon: Fingerprint, title: 'Authentication', detail: 'Identity & login signals' },
-    { icon: Network, title: 'Network', detail: 'Traffic & flow signals' },
-    { icon: Shield, title: 'Web', detail: 'Request & behavior signals' },
-  ]
-  return <div className="architecture-map"><div className="source-stack">{sources.map(({ icon: Icon, title, detail }) => <div className="source-tile" key={title}>
-    <span className="source-icon"><Icon size={18} strokeWidth={1.6} /></span><div><strong>{title}</strong><small>{detail}</small></div><span className="source-port" role="img" aria-label="Connection not checked" />
-  </div>)}</div><div className="map-connectors" aria-hidden="true"><i /><i /><i /><b /></div><div className="soc-core"><div className="soc-core-icon"><ShieldCheck size={28} strokeWidth={1.3} /></div><span className="eyebrow">CENTRAL SOC</span><strong>One security picture</strong><p>Correlation & incident management</p><div className="core-tags"><span>Flask</span><span>PostgreSQL</span></div></div></div>
-}
-
-export function CommandCenter() {
-  return <div className="page"><PageHeader title="SOC command center" description="A unified workspace for distributed security operations.">
-    <Badge>Local workspace</Badge><ConnectionButton /></PageHeader><FoundationNote />
-    <div className="metric-strip" aria-label="Metrics awaiting integration">{[
-      ['Stored detections', 'Event records across all nodes', Fingerprint], ['Unresolved incidents', 'Correlated security evidence', ShieldCheck],
-      ['Observed sources', 'Distinct event source addresses', ScanLine], ['Node availability', 'Explicit service health checks', Radio],
-    ].map(([title, subtitle, Icon]) => <div className="metric" key={title}><div className="metric-label">{title}<Icon size={15} /></div><span className="metric-value">—</span><p>{subtitle}</p><span className="metric-state">Not loaded</span></div>)}</div>
-    <div className="command-grid"><Card eyebrow="Distributed detection" title="Connected by architecture" subtitle="Independent detection. Centralized context." action={<Badge tone="accent">System topology</Badge>}><ArchitectureMap />
-      <div className="panel-bottom"><span><LockKeyhole size={13} /> Architecture view · not a live status map</span><Link to="/nodes" className="text-link">Explore nodes <ArrowUpRight size={14} /></Link></div>
-    </Card><ConnectionPanel /></div>
-    <div className="overview-lower"><Card title="Detection activity" subtitle="Stored events over time" action={<span className="quiet-label mono">UTC</span>}><ChartFrame /></Card>
-      <Card title="Investigation workspace" subtitle="From a signal to a clearer picture."><div className="investigation-preview"><span className="investigation-symbol"><FileSearch size={29} strokeWidth={1.2} /></span><h3>Evidence, in context.</h3><p>Review incident severity, contributing detections, triggered rules, and timestamps in one focused view.</p><Link className="button button-secondary" to="/investigation">Open investigation <ArrowRight size={14} /></Link></div></Card>
-    </div>
-  </div>
 }
 
 const incidentColumns = [{ key: 'id', label: 'Incident', mono: true }, { key: 'severity', label: 'Severity' }, { key: 'source_ip', label: 'Source IP', mono: true }, { key: 'nodes', label: 'Nodes involved' }, { key: 'status', label: 'Status' }, { key: 'alert_time', label: 'Created · UTC', mono: true }]

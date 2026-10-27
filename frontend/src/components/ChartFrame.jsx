@@ -2,15 +2,15 @@ import { ResponsiveContainer, Tooltip } from 'recharts'
 import { ChartNoAxesCombined } from 'lucide-react'
 import { EmptyState } from './ui'
 
-// Ready for real series in Step 3; no synthetic series are rendered.
+// Shared Recharts styling; series are supplied by stored API records.
 export const chartTheme = {
   grid: 'var(--border)', tick: { fill: 'var(--text-secondary)', fontSize: 11 },
   colors: ['var(--accent)', 'var(--success)', 'var(--warning)'],
 }
 
-export function ChartTooltipContent({ active, payload, label }) {
+export function ChartTooltipContent({ active, payload, label, labelFormatter }) {
   if (!active || !payload?.length) return null
-  return <div className="chart-tooltip"><p className="mono">{label}</p>{payload.map(item => <div key={item.dataKey}>
+  return <div className="chart-tooltip"><p className="mono">{labelFormatter ? labelFormatter(label) : label}</p>{payload.map(item => <div key={item.dataKey}>
     <span>{item.name}</span><strong className="mono">{item.value}</strong></div>)}</div>
 }
 

@@ -22,8 +22,8 @@ export const navigation = [
 function Sidebar({ collapsed = false, onNavigate, onToggle }) {
   const route = useLocation()
   return <aside className={`sidebar ${collapsed ? 'is-collapsed' : ''}`} aria-label="Application sidebar">
-    <Link to="/command-center" className="brand" aria-label="AEGIS command center" onClick={onNavigate}>
-      <img src="/favicon.svg" alt="" width="38" height="38" /><span className="brand-copy"><strong>AEGIS<span className="brand-point">.</span></strong><small>SECURITY OPERATIONS</small></span>
+    <Link to="/command-center" className="brand" aria-label="SOC Dashboard" onClick={onNavigate}>
+      <span className="brand-copy"><strong>SOC Dashboard</strong><small>SECURITY OPERATIONS</small></span><span className="brand-compact" aria-hidden="true">SOC</span>
     </Link>
     <div className="workspace-marker"><span className="workspace-icon"><Boxes size={16} /></span><span>Local workspace<small>Development environment</small></span><LockKeyhole size={13} className="muted" /></div>
     <nav aria-label="Main navigation">{navigation.map(group => <div className="nav-group" key={group.label}>
@@ -51,7 +51,7 @@ export default function AppLayout() {
   const current = navigation.flatMap(group => group.items).find(item => route.pathname === item.to)
   const context = current?.context || (route.pathname.startsWith('/incidents/') ? 'Incident Investigation' : 'Page not found')
   const group = current?.future ? 'Intelligence' : 'Operations'
-  useEffect(() => { document.title = `${context} · AEGIS` }, [context])
+  useEffect(() => { document.title = 'Decentralized AI SOC' }, [])
   useEffect(() => {
     const toggle = event => {
       if (event.key === '[' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName) && !event.target.isContentEditable) setCollapsed(value => !value)
@@ -60,6 +60,8 @@ export default function AppLayout() {
     return () => document.removeEventListener('keydown', toggle)
   }, [])
   const status = { idle: 'Not checked', checking: 'Checking backend', ready: 'Backend ready', unavailable: 'Backend unavailable' }[connection.status]
+  const dashboardStatus = route.pathname === '/command-center' && connection.dashboard
+  const dashboardLabel = { loading: 'Loading dashboard', ready: 'Dashboard connected', partial: 'Partial data', error: 'Data unavailable', offline: 'Browser offline' }[dashboardStatus]
   return <div className={`app-layout ${collapsed ? 'sidebar-collapsed' : ''}`}>
     <a href="#main-content" className="skip-link">Skip to content</a>
     <div className="desktop-sidebar" inert={mobileOpen || helpOpen ? true : undefined}><Sidebar collapsed={collapsed} onToggle={() => setCollapsed(value => !value)} /></div>
@@ -67,18 +69,18 @@ export default function AppLayout() {
       <header className="topbar"><div className="topbar-left"><span className="mobile-menu"><IconButton label="Open navigation" onClick={openDialog(setMobileOpen)}><Menu size={20} /></IconButton></span>
         <span className="breadcrumb-root"><Command size={14} /><span>Workspace</span><ChevronRight size={13} /></span>
         <span className="breadcrumb-group">{group}<ChevronRight size={13} /></span><span className="breadcrumb-current">{context}</span>
-      </div><div className="topbar-right"><span className={`connection-state connection-${connection.status}`} role="status"><span className="status-dot" />{status}</span>
+      </div><div className="topbar-right"><span className={`connection-state connection-${dashboardStatus === 'ready' ? 'ready' : ['partial', 'error', 'offline'].includes(dashboardStatus) ? 'unavailable' : connection.status}`} role="status"><span className="status-dot" />{dashboardLabel || status}</span>
         <span className="topbar-divider" /><IconButton label="Workspace information" onClick={openDialog(setHelpOpen)}><CircleHelp size={18} /></IconButton><span className="local-avatar" title="Local development workspace"><Terminal size={15} /></span>
       </div></header>
       <main id="main-content" tabIndex={-1}><Outlet /></main>
-      <footer className="app-footer"><span><Shield size={12} /> AEGIS SOC<span className="footer-separator">/</span>Decentralized AI security</span><span className="mono">LOCAL DEVELOPMENT <span className="footer-separator">·</span> v0.1</span></footer>
+      <footer className="app-footer"><span><Shield size={12} /> SOC Dashboard<span className="footer-separator">/</span>Decentralized AI security</span><span className="mono">LOCAL DEVELOPMENT <span className="footer-separator">·</span> v0.1</span></footer>
     </div>
     {mobileOpen && <Dialog title="Navigation" className="navigation-dialog" restoreFocusTo={dialogTrigger} onClose={() => setMobileOpen(false)}><Sidebar onNavigate={() => setMobileOpen(false)} /></Dialog>}
     {helpOpen && <Dialog title="About this workspace" restoreFocusTo={dialogTrigger} onClose={() => setHelpOpen(false)}>
-      <div className="dialog-content"><Badge tone="accent">Foundation · Step 2</Badge><h3>A considered foundation for security operations.</h3>
-        <p>AEGIS is the console for the Decentralized AI SOC System with Agentic AI. This release establishes the interface; record views will be connected in Step 3.</p>
+      <div className="dialog-content"><Badge tone="accent">Command Center · Step 3</Badge><h3>A workspace grounded in security evidence.</h3>
+        <p>Decentralized AI SOC System with Agentic AI. The Command Center reads real dashboard APIs. Other record views remain foundation shells.</p>
         <div className="info-line"><Globe size={17} /><div><strong>Local access only</strong><p>Authentication is not implemented. Do not publish, share, or expose this development console through a tunnel.</p></div></div>
-        <div className="info-line"><Activity size={17} /><div><strong>Connection checks are explicit</strong><p>Only “Check connection” contacts the backend. Page shells do not fetch or fabricate security records.</p></div></div>
+        <div className="info-line"><Activity size={17} /><div><strong>Read-only dashboard updates</strong><p>The Command Center fetches on entry and refreshes at your chosen interval while visible. Other page shells do not request records. No security action is enabled.</p></div></div>
         <p className="keyboard-note"><kbd>[</kbd> Collapse or expand desktop navigation</p>
         <Button onClick={() => setHelpOpen(false)}>Back to workspace <ArrowUpRight size={14} /></Button>
       </div></Dialog>}

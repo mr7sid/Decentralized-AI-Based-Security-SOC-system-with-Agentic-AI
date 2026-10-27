@@ -1,14 +1,16 @@
-import { Component } from 'react'
+import { Component, lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './layouts/AppLayout'
 import { ConnectionProvider } from './hooks/useConnection'
-import { CommandCenter, RecordExplorer, Investigation, NodeMonitoring, FutureCapability, NotFound } from './pages/pages'
+import { RecordExplorer, Investigation, NodeMonitoring, FutureCapability, NotFound } from './pages/pages'
+import { Skeleton } from './components/ui'
+const CommandCenter = lazy(() => import('./pages/CommandCenter'))
 
 class ErrorBoundary extends Component {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
   render() {
-    if (this.state.failed) return <main className="fatal-error"><img src="/favicon.svg" alt="" width="48" /><h1>Unable to open the workspace</h1><p>Reload the console to try again. No security action has been performed.</p><button className="button button-primary" onClick={() => window.location.reload()}>Reload console</button></main>
+    if (this.state.failed) return <main className="fatal-error"><h1>Unable to open the workspace</h1><p>Reload the console to try again. No security action has been performed.</p><button className="button button-primary" onClick={() => window.location.reload()}>Reload console</button></main>
     return this.props.children
   }
 }
@@ -16,7 +18,7 @@ class ErrorBoundary extends Component {
 export default function App() {
   return <ErrorBoundary><BrowserRouter><ConnectionProvider><Routes><Route element={<AppLayout />}>
     <Route index element={<Navigate to="/command-center" replace />} />
-    <Route path="command-center" element={<CommandCenter />} />
+    <Route path="command-center" element={<Suspense fallback={<div className="page"><Skeleton lines={4} /></div>}><CommandCenter /></Suspense>} />
     <Route path="incidents" element={<RecordExplorer key="incidents" kind="incidents" />} />
     <Route path="incidents/:incidentId" element={<Investigation />} />
     <Route path="investigation" element={<Investigation />} />

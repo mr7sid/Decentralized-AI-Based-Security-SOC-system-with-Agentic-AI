@@ -6,6 +6,7 @@ const ConnectionContext = createContext(null)
 export function ConnectionProvider({ children }) {
   const [connection, setConnection] = useState({ status: 'idle', database: 'Not checked', schema: 'Not checked' })
   const pending = useRef(null)
+  const [dashboard, setDashboard] = useState(null)
   useEffect(() => () => pending.current?.abort(), [])
   async function check() {
     pending.current?.abort()
@@ -25,7 +26,7 @@ export function ConnectionProvider({ children }) {
       error: !database || !schema ? ready.reason?.message || health.reason?.message || 'The backend is not ready.' : null,
     })
   }
-  return <ConnectionContext.Provider value={{ ...connection, check }}>{children}</ConnectionContext.Provider>
+  return <ConnectionContext.Provider value={{ ...connection, check, dashboard, setDashboard }}>{children}</ConnectionContext.Provider>
 }
 
 export function useConnection() {
