@@ -2,18 +2,11 @@ import { useCallback, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ArrowUpRight, Database, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Badge, Button, Card, DataTable, EmptyState, Pagination, RiskIndicator, SearchInput, Select, SeverityBadge } from '../components/ui'
-import { FilterSubmit, NodeLabel, PageHeading, ReadStatus, ResourceState, StatusBadge, TimeRangeFields } from '../components/IncidentControls'
+import { FilterSubmit, NodeLabel, PageHeading, ReadStatus, RecordTime, ResourceState, StatusBadge, TimeRangeFields } from '../components/IncidentControls'
 import useReadOnlyResource from '../hooks/useReadOnlyResource'
 import { api } from '../services/api'
 import { incidentQuery, NODE_NAMES, utcTimestamp, validatePage } from '../services/incidents'
 import '../styles/incidents.css'
-
-function RecordTime({ value }) {
-  const formatted = utcTimestamp(value)
-  if (formatted === 'Not available') return formatted
-  const [date, clock, zone] = formatted.split(' ')
-  return <time className="incident-table-time" dateTime={value}><span>{date}</span><small>{clock} {zone}</small></time>
-}
 
 function IncidentFilters({ params, apply, reset }) {
   const [draft, setDraft] = useState(() => Object.fromEntries(['q', 'severity', 'status', 'node', 'source_ip', 'verdict'].map(key => [key, params.get(key) || ''])))

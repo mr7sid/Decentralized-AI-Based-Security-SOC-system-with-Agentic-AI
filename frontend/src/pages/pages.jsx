@@ -1,4 +1,4 @@
-import { useState } from 'react'
+
 import { Link } from 'react-router-dom'
 import { Activity, ArrowRight, ArrowUpRight, Boxes, CalendarDays, CircleDot, Database, FileSearch, Fingerprint,
   GitPullRequestArrow, Layers, LockKeyhole, Network, Radio, RefreshCw, ScanLine, Search, Server, Shield, ShieldCheck, Sparkles, Workflow } from 'lucide-react'
@@ -12,30 +12,6 @@ function PageHeader({ eyebrow = 'Security operations', title, description, child
 
 function FoundationNote() {
   return <div className="foundation-note"><CircleDot size={14} /><span>Interface foundation <span className="note-dot">·</span> Stored-data views connect in Step 3. No sample security data is shown.</span></div>
-}
-
-const incidentColumns = [{ key: 'id', label: 'Incident', mono: true }, { key: 'severity', label: 'Severity' }, { key: 'source_ip', label: 'Source IP', mono: true }, { key: 'nodes', label: 'Nodes involved' }, { key: 'status', label: 'Status' }, { key: 'alert_time', label: 'Created · UTC', mono: true }]
-const detectionColumns = [{ key: 'id', label: 'Event ID', mono: true }, { key: 'node', label: 'Detection node' }, { key: 'source_ip', label: 'Source IP', mono: true }, { key: 'attack_type', label: 'Attack type' }, { key: 'risk_score', label: 'Risk score', align: 'right' }, { key: 'timestamp', label: 'Event time · UTC', mono: true }]
-
-export function RecordExplorer({ kind }) {
-  const incident = kind === 'incidents'
-  const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState('all')
-  const [range, setRange] = useState('24h')
-  return <div className="page"><PageHeader title={incident ? 'Incident management' : 'Detection explorer'} description={incident ? 'Prioritize correlated threats. Investigate the evidence behind every alert.' : 'A clear record of security signals across authentication, network, and web.'}>
-    <Badge tone="accent">Read-only workspace</Badge></PageHeader><FoundationNote />
-    <Card className="explorer-panel"><div className="explorer-toolbar"><div className="explorer-title"><h2>{incident ? 'Incident register' : 'Detection history'}</h2><span className="quiet-label">Stored records</span></div><span className="quiet-label">Filters apply when data is connected</span></div>
-      <div className="filter-bar"><SearchInput label={incident ? 'Search incidents' : 'Search detections'} placeholder={incident ? 'Search incident or source IP…' : 'Search attack type or source IP…'} value={query} onChange={e => setQuery(e.target.value)} />
-        <Select label={incident ? 'Severity' : 'Detection node'} value={filter} onChange={e => setFilter(e.target.value)}><option value="all">{incident ? 'All severities' : 'All nodes'}</option>
-          {incident ? ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map(value => <option key={value}>{value}</option>) : ['Authentication', 'Network', 'Web'].map(value => <option key={value}>{value}</option>)}</Select>
-        <div className="date-filter"><CalendarDays size={14} /><Select label="Time range" value={range} onChange={e => setRange(e.target.value)}><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option><option value="all">All time</option></Select></div>
-        {(query || filter !== 'all' || range !== '24h') && <Button variant="ghost" onClick={() => { setQuery(''); setFilter('all'); setRange('24h') }}>Reset</Button>}
-      </div>
-      <DataTable columns={incident ? incidentColumns : detectionColumns} empty={<EmptyState icon={incident ? ShieldCheck : Fingerprint} title={incident ? 'Your incident workspace is ready' : 'A focused view of every signal'}
-        description={incident ? 'Stored incidents will appear here once the data view is connected. No incident records have been requested.' : 'Explore real detections, rule evidence, and model scores when the data view is connected in Step 3.'} action={<span className="empty-tag"><Database size={12} /> Awaiting data integration</span>} />} />
-      <Pagination />
-    </Card><div className="context-note"><LockKeyhole size={14} /><p>This workspace is read-only. Status changes, response actions, and enforcement are not available.</p></div>
-  </div>
 }
 
 export function NodeMonitoring() {

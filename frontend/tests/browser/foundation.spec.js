@@ -2,8 +2,9 @@ import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { installFixtures } from './command-fixtures'
 import { installIncidentFixtures } from './incident-fixtures'
+import { installDetectionFixtures } from './detection-fixtures'
 
-test.beforeEach(async ({ page }) => { await installFixtures(page); await installIncidentFixtures(page) })
+test.beforeEach(async ({ page }) => { await installFixtures(page); await installIncidentFixtures(page); await installDetectionFixtures(page) })
 
 const routes = [
   ['/command-center', 'SOC command center'], ['/incidents', 'Incident management'],
@@ -40,6 +41,8 @@ test('desktop navigation, sidebar collapse, deep links, and dashboard-only reque
 
 for (const [label, width, height] of [['desktop', 1440, 1000], ['tablet', 820, 1180], ['mobile', 390, 844], ['small-mobile', 320, 740]]) {
   test(`${label}: all pages fit the viewport and meet automated accessibility checks`, async ({ page }) => {
+    // Seven full-page accessibility scans and screenshots share this test.
+    test.setTimeout(60000)
     await page.setViewportSize({ width, height })
     for (const [path, title] of routes) {
       await page.goto(path)

@@ -30,3 +30,10 @@ export function PageHeading({ title, description, action }) {
   return <div className="page-header"><div><div className="page-eyebrow"><span />SECURITY OPERATIONS</div><h1>{title}</h1><p>{description}</p></div><div className="page-actions">{action}</div></div>
 }
 export function FilterSubmit() { return <Button type="submit" variant="primary">Apply filters</Button> }
+
+export function RecordTime({ value }) {
+  const formatted = utcTimestamp(value)
+  if (formatted === 'Not available') return formatted
+  const [date, clock, zone] = formatted.split(' ')
+  return <time className="incident-table-time" dateTime={value}><span>{date}</span><small>{clock} {zone}</small></time>
+}

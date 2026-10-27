@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { installIncidentFixtures } from './incident-fixtures'
+import { installDetectionFixtures } from './detection-fixtures'
+
+test.beforeEach(async ({ page }) => { await installDetectionFixtures(page) })
 
 test('list reads records, filters on the server, sorts, paginates and navigates back to its view', async ({ page }) => {
   await installIncidentFixtures(page)

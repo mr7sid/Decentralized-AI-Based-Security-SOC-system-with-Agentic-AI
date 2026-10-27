@@ -1,11 +1,11 @@
-SOC DASHBOARD - PHASE 8 STEP 4
+SOC DASHBOARD - PHASE 8 STEP 5
 ================================
 
 Scope
 -----
 React/JSX, Vite, Tailwind CSS, React Router, Recharts and Lucide React.
-The Command Center and incident workspaces use the existing read-only APIs.
-Detection and node workspaces remain foundation shells. No sample detections, incidents, AI
+The Command Center, incident workspaces and Detection Explorer use the existing
+read-only APIs. Node Monitoring remains a foundation shell. No sample detections, incidents, AI
 decisions or approvals ship in application code. Visual test fixtures live only
 under tests/browser and are intercepted in the browser, never sent to Flask.
 
@@ -38,7 +38,8 @@ local frontend origin when needed (see docs/dashboard_api.txt). Never enable
 wildcard CORS. Do not put DB credentials or secrets into Vite variables.
 
 Entering the Command Center fetches overview, trends, severity, recent incidents
-and nodes. Incident pages fetch stored incidents and linked evidence. Other
+and nodes. Incident pages fetch stored incidents and linked evidence. Detection
+pages fetch stored detection records and optional saved correlation context. Other
 page shells send no record requests. The topbar reports the
 Command Center's API availability, not independent database/schema health.
 Node availability comes from the nodes API's point-in-time health probes.
@@ -60,7 +61,8 @@ Routes
 /incidents           Incident Management (connected)
 /investigation       Incident Investigation entry (select a record)
 /incidents/:id       Incident Investigation (connected)
-/detections          Detection Explorer
+/detections          Detection Explorer (connected)
+/detections/:id      Detection Details (connected)
 /nodes               Node Monitoring
 /ai-operations       Agentic AI Operations - explicitly not implemented
 /approvals           Human Approval Center - explicitly not implemented
@@ -322,7 +324,7 @@ Verification boundary:
   On narrow screens the table scrolls locally; the document does not overflow.
   Authentication is still required before any public/shared deployment.
 
-Step 4 final verification
+Historical Step 4 final verification
 -------------------------
 Production build: PASS. Unit tests: 14 passed, 0 failed. Full frontend browser
 suite: 32 passed, 0 failed (12 Command Center, 8 foundation, 12 incident tests).
@@ -352,3 +354,141 @@ the temporary server was stopped after verification. No Flask/PostgreSQL service
 or collector was started. All model hashes match their previously recorded
 values, and backend code, schema, stored records and detection policies remain
 unchanged. Step 4 files are uncommitted, awaiting approval before Step 5.
+
+Step 5 - Detection Explorer and details
+---------------------------------------
+Approved Step 4 changes were committed as 4028c3a on repair/auth-phase2 (15
+frontend files). Step 5 stays uncommitted. Node Monitoring is not implemented.
+
+Inspected backend/dashboard.py, database/models.py, the correlation snapshot
+structure, and docs/dashboard_api.txt before choosing fields and controls.
+Integrated GET /api/dashboard/detections and GET /api/dashboard/detections/{id}.
+The application uses the real API client; it has no generated-record fallback.
+
+Exact detection fields consumed:
+  id, event_id, node, source_ip, prediction, attack_type, ml_confidence,
+  risk_score, triggered_rules, timestamp.
+  Pagination uses meta.pagination.page/page_size/total_items; API metadata can
+  also supply generated_at. Read-status check time is a frontend request time,
+  never substituted for the stored event timestamp.
+
+Exact API filters/controls:
+  q (literal source-IP/attack-type search), node, prediction (0 or 1),
+  source_ip (exact), attack_type (exact), event_id (exact UUID), risk_min,
+  risk_max, from, to, sort, order, page, page_size.
+  Sorting is restricted to id, timestamp and risk_score; order is asc/desc.
+  Page sizes: 10,25,50,100. The date presets reuse the Command Center range
+  calculation, plus all-time or custom UTC boundaries. All date filters use
+  detection timestamp, not incident creation time. Filtering/search/sorting
+  occur on the backend over the stored database, not over just the loaded page.
+  Severity filtering is NOT supported by this API and is not offered.
+
+List and detail presentation:
+  Detection IDs use DET-<id> display labels, without changing the stored ID.
+  Source nodes use the existing Authentication/Network/Web visual labels.
+  Stored attack_type labels are displayed literally; every observation is not
+  assumed to be an attack. Prediction and risk may include existing node rule
+  decisions, so the detail card is labeled Stored node assessment, not pure ML.
+  Model confidence remains its own raw value and is not inferred from risk.
+  Zero prediction/risk/confidence and empty rule arrays remain meaningful zero
+  values; unavailable values are labeled distinctly. No detection severity is
+  derived from a score or from words inside attack_type.
+  Event metadata is separated from node assessment fields and detection rules.
+  NULL/missing event UUID is labeled as not supplied (legacy-compatible record).
+  Original/raw request payloads, credentials, headers, usernames and trained
+  feature values are not provided by the DTO and are not invented or displayed.
+
+Optional correlation_at_ingestion:
+  Rendered as structured historical context, never as current incident state.
+  Documented fields displayed when present: severity, correlation_risk_score,
+  event_count, node_count, active_window_minutes, history_window_minutes,
+  correlated, multi_stage_attack, reasons, attack_types, triggered_rules,
+  nodes_involved, detection_ids and node_summaries.
+  Per-node summaries use event_count, strongest_risk_score,
+  strongest_detection_id and rules. Explicit detection references can navigate
+  to the corresponding detection details. Large arrays are bounded in the UI
+  with explicit additional-item counts (50 tokens/references, 30 reasons/node
+  names, 20 node summaries). Arbitrary nested keys and private metadata are
+  excluded, rather than dumped as JSON. An absent snapshot remains unavailable;
+  no correlation call or reconstructed analysis is performed.
+  The API exposes NO associated incident ID, so no incident relationship or
+  link is inferred from an IP, timestamp, score, or unexpected extra JSON key.
+
+Engineering and safety:
+  Reuses the API client, cancellable read-only resource hook, table, pagination,
+  risk display, node labels, badges, timestamp formatter and UTC range controls.
+  Shared recordWindowQuery and RecordTime were extracted without changing the
+  incident query contract or presentation. No dependencies were added.
+  Manual refresh is the default; optional 1/5-minute refresh uses completion-
+  based timers with cleanup. Filter changes and navigation cancel old reads.
+  Offline/errors replace old values; online recovery retries. URL view settings
+  and applied filters survive navigation back from a detection detail.
+  Command Center, incident workflows, backend API contracts and node behavior
+  are unchanged. No backend/database/ML/enforcement work is part of Step 5.
+
+Step 5 changed files (paths relative to frontend)
+-------------------------------------------------
+Created:
+  src/pages/DetectionExplorer.jsx
+  src/pages/DetectionDetails.jsx
+  src/services/detections.js
+  src/styles/detections.css
+  tests/detections.test.js
+  tests/browser/detection-fixtures.js
+  tests/browser/detections.spec.js
+Modified:
+  README.txt
+  src/App.jsx
+  src/components/IncidentControls.jsx
+  src/layouts/AppLayout.jsx
+  src/pages/IncidentManagement.jsx
+  src/pages/pages.jsx
+  src/services/incidents.js
+  tests/browser/foundation.spec.js
+  tests/browser/incidents.spec.js
+
+Verification boundary:
+  All populated screenshots and browser responses use synthetic test fixtures
+  under tests/browser ONLY. No fixture records are sent to Flask or written to
+  PostgreSQL. Step 5 does not start or connect to fyp_soc or another live backend.
+  Live backend/database record verification is not claimed. The existing local
+  development server stays on port 5173; browser tests use temporary port 5183.
+  Headless Chrome and automated axe checks do not replace real-device or manual
+  screen-reader validation. Tables intentionally scroll inside their container
+  at narrow widths. Authentication is still required for shared deployment.
+
+Step 5 final verification
+-------------------------
+Production build: PASS. Unit suite: 20 passed, 0 failed (14 existing plus 6 new
+detection tests). Full browser suite: 44 passed, 0 failed (all 32 prior tests plus
+12 detection tests). Command Center and Incident Management regressions pass.
+The seven-page foundation accessibility test has a 60-second test budget to
+accommodate all seven scans and screenshots; no assertion was removed.
+
+Coverage includes actual query-field mapping, server pagination/sorting/search,
+risk/prediction zero filters, UTC ranges, raw zero confidence/risk/prediction,
+legacy UUID absence, optional historical snapshots, private-key exclusion,
+absence of inferred incident relationships, error/empty/loading/offline/recovery,
+cancelled filter requests, late-response rejection and automatic refresh cleanup.
+Automated axe WCAG A/AA and document-overflow checks pass at all four requested
+widths. The node-assessment labels were corrected after inspecting how existing
+node rules can affect the persisted prediction/risk, without modifying nodes.
+
+Generated screenshots (all contain SYNTHETIC TEST FIXTURES ONLY):
+  test-results/screenshots/detections-explorer-desktop.png
+  test-results/screenshots/detections-explorer-tablet.png
+  test-results/screenshots/detections-explorer-mobile.png
+  test-results/screenshots/detections-explorer-small-mobile.png
+  test-results/screenshots/detections-details-desktop.png
+  test-results/screenshots/detections-details-tablet.png
+  test-results/screenshots/detections-details-mobile.png
+  test-results/screenshots/detections-details-small-mobile.png
+Desktop and mobile screenshots of both pages were visually inspected. This is
+not actual PostgreSQL-record or live-backend integration verification.
+
+The temporary test server is stopped after verification; the existing port-5173
+development server remains untouched. All three saved ML artifact hashes match
+the recorded values. No backend API, schema, database record, model, feature,
+threshold, rule, correlation or incident-policy changes were made. Nothing was
+pushed or merged. Step 5 files stay uncommitted, awaiting approval before work
+on Node Monitoring.

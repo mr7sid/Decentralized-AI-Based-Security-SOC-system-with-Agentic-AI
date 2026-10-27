@@ -27,7 +27,7 @@ function Sidebar({ collapsed = false, onNavigate, onToggle }) {
     </Link>
     <div className="workspace-marker"><span className="workspace-icon"><Boxes size={16} /></span><span>Local workspace<small>Development environment</small></span><LockKeyhole size={13} className="muted" /></div>
     <nav aria-label="Main navigation">{navigation.map(group => <div className="nav-group" key={group.label}>
-      <p className="nav-label">{group.label}</p>{group.items.map(({ to, label, icon: Icon, future }) => <NavLink key={to} to={to} end
+      <p className="nav-label">{group.label}</p>{group.items.map(({ to, label, icon: Icon, future }) => <NavLink key={to} to={to} end={to !== '/detections'}
         className={({ isActive }) => `nav-link ${isActive || (to === '/investigation' && route.pathname.startsWith('/incidents/')) ? 'active' : ''}`}
         aria-label={label} title={collapsed ? label : undefined} onClick={onNavigate}>
         <Icon size={18} strokeWidth={1.65} aria-hidden="true" /><span className="nav-text">{label}</span>{future && <span className="nav-future" aria-label="Not yet implemented"><LockKeyhole size={11} /></span>}
@@ -49,7 +49,7 @@ export default function AppLayout() {
   const route = useLocation()
   const connection = useConnection()
   const current = navigation.flatMap(group => group.items).find(item => route.pathname === item.to)
-  const context = current?.context || (route.pathname.startsWith('/incidents/') ? 'Incident Investigation' : 'Page not found')
+  const context = current?.context || (route.pathname.startsWith('/incidents/') ? 'Incident Investigation' : route.pathname.startsWith('/detections/') ? 'Detection Details' : 'Page not found')
   const group = current?.future ? 'Intelligence' : 'Operations'
   useEffect(() => { document.title = 'Decentralized AI SOC' }, [])
   useEffect(() => {
@@ -78,7 +78,7 @@ export default function AppLayout() {
     {mobileOpen && <Dialog title="Navigation" className="navigation-dialog" restoreFocusTo={dialogTrigger} onClose={() => setMobileOpen(false)}><Sidebar onNavigate={() => setMobileOpen(false)} /></Dialog>}
     {helpOpen && <Dialog title="About this workspace" restoreFocusTo={dialogTrigger} onClose={() => setHelpOpen(false)}>
       <div className="dialog-content"><Badge tone="accent">Command Center · Step 3</Badge><h3>A workspace grounded in security evidence.</h3>
-        <p>Decentralized AI SOC System with Agentic AI. The Command Center and incident workspaces read real dashboard APIs. Detection and node workspaces remain foundation shells.</p>
+        <p>Decentralized AI SOC System with Agentic AI. The Command Center, incident workspaces, and Detection Explorer read real dashboard APIs. Node Monitoring remains a foundation shell.</p>
         <div className="info-line"><Globe size={17} /><div><strong>Local access only</strong><p>Authentication is not implemented. Do not publish, share, or expose this development console through a tunnel.</p></div></div>
         <div className="info-line"><Activity size={17} /><div><strong>Read-only dashboard updates</strong><p>The Command Center fetches on entry and refreshes at your chosen interval while visible. Other page shells do not request records. No security action is enabled.</p></div></div>
         <p className="keyboard-note"><kbd>[</kbd> Collapse or expand desktop navigation</p>

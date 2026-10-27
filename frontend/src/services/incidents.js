@@ -13,15 +13,15 @@ function integer(params, name, fallback, maximum) {
   if (!/^[1-9]\d{0,5}$/.test(value) || Number(value) > maximum) invalid(`Invalid ${name}.`, name)
   return Number(value)
 }
-function bounded(params, key, max) {
+export function bounded(params, key, max) {
   const value = params.get(key)?.trim()
   if (value && (value.length > max || value.includes('\0'))) invalid(`${key} must contain at most ${max} characters.`, key)
   return value || undefined
 }
 
-export function incidentQuery(params, now = new Date(), evidence = false) {
+export function recordWindowQuery(params, now = new Date(), defaultRange = '24h') {
   const query = { page: integer(params, 'page', 1, 100000), page_size: integer(params, 'page_size', 25, 100) }
-  const range = params.get('range') || (evidence ? 'all' : '24h')
+  const range = params.get('range') || defaultRange
   if (range === 'custom') {
     for (const [key, maximum] of [['from', params.get('from')], ['to', params.get('to')]]) {
       if (!maximum || maximum.length > 64 || !Number.isFinite(Date.parse(maximum)) || !/(Z|[+-]\d\d:\d\d)$/.test(maximum)) invalid('Custom dates require valid UTC boundaries.', key)
@@ -32,6 +32,11 @@ export function incidentQuery(params, now = new Date(), evidence = false) {
     if (!TIME_RANGES[range]) invalid('Choose a supported time range.', 'range')
     Object.assign(query, timeRange(range, now))
   }
+  return query
+}
+
+export function incidentQuery(params, now = new Date(), evidence = false) {
+  const query = recordWindowQuery(params, now, evidence ? 'all' : '24h')
   if (!evidence) {
     for (const [key, max] of [['q', 200], ['severity', 20], ['status', 30], ['verdict', 30], ['source_ip', 45], ['node', 50]]) query[key] = bounded(params, key, max)
     query.sort = params.get('sort') || 'alert_time'
