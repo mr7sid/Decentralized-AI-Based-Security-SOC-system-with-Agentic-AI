@@ -1,3 +1,4 @@
+import { pktInput, pktInputToUtc } from '../services/time'
 import { useCallback, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ArrowUpRight, Database, RefreshCw, ShieldCheck } from 'lucide-react'
@@ -5,18 +6,18 @@ import { Badge, Button, Card, DataTable, EmptyState, Pagination, RiskIndicator, 
 import { FilterSubmit, NodeLabel, PageHeading, ReadStatus, RecordTime, ResourceState, StatusBadge, TimeRangeFields } from '../components/IncidentControls'
 import useReadOnlyResource from '../hooks/useReadOnlyResource'
 import { api } from '../services/api'
-import { incidentQuery, NODE_NAMES, utcTimestamp, validatePage } from '../services/incidents'
+import { incidentQuery, NODE_NAMES, pktTimestamp, validatePage } from '../services/incidents'
 import '../styles/incidents.css'
 
 function IncidentFilters({ params, apply, reset }) {
   const [draft, setDraft] = useState(() => Object.fromEntries(['q', 'severity', 'status', 'node', 'source_ip', 'verdict'].map(key => [key, params.get(key) || ''])))
   const [range, setRange] = useState(params.get('range') || '24h')
-  const [from, setFrom] = useState(params.get('from')?.slice(0, 16) || '')
-  const [to, setTo] = useState(params.get('to')?.slice(0, 16) || '')
+  const [from, setFrom] = useState(pktInput(params.get('from')))
+  const [to, setTo] = useState(pktInput(params.get('to')))
   const change = key => event => setDraft(previous => ({ ...previous, [key]: event.target.value }))
   function submit(event) {
     event.preventDefault()
-    apply({ ...draft, range, from: range === 'custom' ? from + 'Z' : '', to: range === 'custom' ? to + 'Z' : '' })
+    apply({ ...draft, range, from: range === 'custom' ? pktInputToUtc(from) : '', to: range === 'custom' ? pktInputToUtc(to) : '' })
   }
   function clear() {
     setDraft({ q: '', severity: '', status: '', node: '', source_ip: '', verdict: '' })
@@ -61,11 +62,11 @@ export default function IncidentManagement() {
     { key: 'source_ip', label: 'Source IP', mono: true },
     { key: 'nodes_involved', label: 'Evidence nodes', render: value => <div className="incident-node-list">{(value || []).map(node => <NodeLabel key={node} node={node} />)}</div> },
     { key: 'status', label: 'Incident status', render: value => <StatusBadge status={value} /> },
-    { ...sortable('alert_time', 'Created · UTC'), mono: true, render: value => <RecordTime value={value} /> },
-    { ...sortable('last_updated', 'Updated · UTC'), mono: true, render: value => <RecordTime value={value} /> },
+    { ...sortable('alert_time', 'Created · PKT'), mono: true, render: value => <RecordTime value={value} /> },
+    { ...sortable('last_updated', 'Updated · PKT'), mono: true, render: value => <RecordTime value={value} /> },
   ]
-  return <div className="page incident-page"><PageHeading title="Incident management" description="Prioritize correlated signals. Investigate the evidence behind every incident." action={<><Badge tone="accent">Read-only records</Badge><Button icon={RefreshCw} onClick={resource.refresh} disabled={resource.loading || resource.status === 'offline'}>Refresh incidents</Button></>} />
-    <div className="incident-view-bar"><span><Database size={14} /> Stored incident register</span><Select label="Incident refresh interval" value={interval} onChange={event => setIntervalValue(Number(event.target.value))}><option value="0">Manual refresh</option><option value="60000">Refresh every minute</option><option value="300000">Refresh every 5 minutes</option></Select></div><ReadStatus resource={resource} />
+  return <div className="page incident-page"><PageHeading title="Incidents" description="Prioritize correlated signals. Investigate the evidence behind every incident." action={<><Badge tone="accent">Read-only records</Badge><Button icon={RefreshCw} onClick={resource.refresh} disabled={resource.loading || resource.status === 'offline'}>Refresh incidents</Button></>} />
+    <div className="incident-view-bar"><span><Database size={14} /> Stored incident register</span><Select label="Incident refresh interval" value={interval} onChange={event => setIntervalValue(Number(event.target.value))}><option value="0">Manual refresh</option><option value="5000">Refresh every 5 seconds</option><option value="10000">Refresh every 10 seconds</option><option value="60000">Refresh every minute</option><option value="300000">Refresh every 5 minutes</option></Select></div><ReadStatus resource={resource} />
     <Card className="incident-register"><div className="incident-register-heading"><div><h2>Incident register</h2><p>{page ? `${page.total_items.toLocaleString()} matching ${page.total_items === 1 ? 'record' : 'records'}` : 'Record count unavailable'}</p></div><span className="incident-scope">Current severity and status · server-side results</span></div>
       <IncidentFilters key={search} params={params} apply={update} reset={() => setParams({})} />
       <ResourceState resource={resource}><DataTable columns={columns} rows={rows} onRowClick={row => navigate(`/incidents/${row.id}`, { state: { returnTo } })} empty={<EmptyState icon={ShieldCheck} title="No matching incidents" description="There are no stored incidents on this page for the applied filters. Adjust the range or filters to explore other records." action={<Button onClick={() => setParams({})}>Reset filters</Button>} />} /></ResourceState>

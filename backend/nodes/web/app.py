@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from backend.agent.ingestion_identity import accept_node_context, sign_detection
 from backend.nodes.event_identity import new_event_id
 
 from flask import Flask, jsonify, request
@@ -70,6 +71,7 @@ def receive_web_event():
 
         # Validate the complete event before feature building changes history.
         validate_web_event(event)
+        context = accept_node_context(event, request.headers)
         event_id = new_event_id(event)
 
         features = build_web_features(
@@ -181,6 +183,7 @@ def receive_web_event():
             )
         }
 
+        sign_detection(detection, context)
         soc_result = send_detection_to_soc(
             detection
         )

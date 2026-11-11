@@ -45,4 +45,30 @@ Thumbs.db
 # Local instance data
 backend/instance/
 
+# Additional private configuration and generated verification output
+*.env
+*.env.*
+!*.env.example
+*.p12
+*.pfx
+*.pgpass
+pgpass.conf
+.pg_service.conf
+credentials.json
+secrets.json
+pgdata/
+postgres-data/
+test-results/
+playwright-report/
+coverage/
+htmlcov/
+.coverage
+.coverage.*
+.cache/
+*.egg-info/
+*.har
+*.pcap
+*.pcapng
+*.dmp
+
 

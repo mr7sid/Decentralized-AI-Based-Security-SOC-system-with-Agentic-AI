@@ -18,10 +18,14 @@ export function responseFor(path, query = new URLSearchParams()) {
   if (path.endsWith('/analytics/severity')) data = { basis: 'current_incident_severity', time_field: 'alert_time', total: 12, items: [{ severity: 'LOW', count: 1 }, { severity: 'MEDIUM', count: 5 }, { severity: 'HIGH', count: 4 }, { severity: 'CRITICAL', count: 2 }] }
   if (path.endsWith('/incidents')) data = { items: ['Potential Multi-Stage Intrusion', 'Suspicious Authentication Activity', 'Cross-Layer Suspicious Activity', 'Suspicious Web Activity', 'Suspicious Network Activity'].map((alert_name, index) => ({ id: 1042 - index, alert_name, source_ip: `192.0.2.${21 + index}`, severity: ['CRITICAL', 'HIGH', 'HIGH', 'MEDIUM', 'LOW'][index], correlation_risk_score: [92, 74, 68, 45, 18][index], status: ['NEW', 'NEW', 'RESOLVED', 'NEW', 'RESOLVED'][index], verdict: 'UNDETERMINED', nodes_involved: names, attack_types: ['test-only'], multi_stage_attack: index === 0, event_time: new Date(to - (index + 1) * 3600000).toISOString(), alert_time: new Date(to - (index + 1) * 1800000).toISOString(), last_updated: to.toISOString() })) }
   if (path.endsWith('/nodes')) data = { items: names.map((node, index) => ({ node, health: { status: index === 2 ? 'unreachable' : 'healthy', checked_at: to.toISOString(), http_status: index === 2 ? null : 200 }, stored_activity: { detection_count: counts[index], latest_event_timestamp: new Date(to - (index + 1) * 60000).toISOString() }, telemetry_available: false })) }
-  return { data, meta: { generated_at: to.toISOString(), filters: Object.fromEntries(query), ...(path.endsWith('/incidents') ? { pagination: { page: 1, page_size: 5, total_items: 12, total_pages: 3 } } : {}) } }
+  if (path.endsWith('/incidents') && query.get('severity')) data.items = data.items.filter(item => item.severity === query.get('severity') && (!query.get('status') || item.status === query.get('status')))
+  return { data, meta: { generated_at: to.toISOString(), filters: Object.fromEntries(query), ...(path.endsWith('/incidents') ? { pagination: { page: 1, page_size: 5, total_items: query.get('severity') ? data.items.length : 12, total_pages: query.get('severity') ? 1 : 3 } } : {}) } }
 }
 
 export async function installFixtures(page, { empty = false } = {}) {
+  await page.route('**/api/agent/status', route => route.fulfill({ json: { data: { enabled: false, authentication_configured: false, automatic_investigation: false }, meta: {} } }))
+  await page.route('**/health', route => route.fulfill({ json: { service: 'central_soc_backend', status: 'running', database: 'connected' } }))
+  await page.route('**/ready', route => route.fulfill({ json: { service: 'central_soc_backend', status: 'ready', database: 'connected', schema: 'ready', issues: [] } }))
   await page.route('**/api/dashboard/**', route => {
     const url = new URL(route.request().url())
     const body = responseFor(url.pathname, url.searchParams)

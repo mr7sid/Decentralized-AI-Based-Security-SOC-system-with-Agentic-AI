@@ -1,0 +1,18 @@
+.agent-page > .panel, .agent-page > a + .panel { margin-top: 20px; }
+.agent-login, .agent-detail { padding: 24px; }.agent-login { display: grid; gap: 18px; max-width: 500px; }
+.agent-page label { display: grid; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.agent-page input:not([type=checkbox]), .agent-page textarea { color: var(--text-primary); background: var(--field-surface); border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px; min-width: 0; width: 100%; }
+.agent-page textarea { min-height: 95px; resize: vertical; }
+.agent-controls { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; padding: 22px 24px; }
+.agent-controls .select-wrap { min-width: 180px; }.agent-controls label:not(.sr-only) { min-width: 150px; }
+.agent-page .agent-confirm { display: flex; align-items: flex-start; gap: 10px; line-height: 1.8; max-width: 550px; }
+.agent-confirm input { accent-color: var(--accent); margin-top: 5px; }
+.agent-summary { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 18px; }
+.agent-summary p, .agent-detail p, .agent-detail li { color: var(--text-secondary); font-size: 12px; line-height: 1.9; overflow-wrap: anywhere; }
+.agent-detail > p { margin: 12px 0; }.agent-detail h3 { font-size: 13px; margin: 24px 0 10px; }
+.agent-links { display: flex; flex-wrap: wrap; gap: 16px; }.agent-notice { padding: 17px 24px; color: var(--text-secondary); font-size: 11px; line-height: 1.9; }
+.block-lifecycle .panel-heading { flex-wrap: wrap; gap: 12px; }
+.block-lifecycle h2, .block-lifecycle code, .block-lifecycle .agent-summary > span { min-width: 0; overflow-wrap: anywhere; }
+.agent-audit { padding: 24px 24px 24px 43px; margin: 0; }.agent-audit li { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 12px; }.agent-audit strong { display: block; font-weight: 500; }.agent-audit span { display: block; font-family: var(--font-technical); font-size: 10px; color: var(--text-secondary); margin-top: 6px; }.agent-audit p { margin-top: 8px; }
+.agent-record { border: 0; background: transparent; padding: 0; font-size: inherit; }.agent-response-actions { display: grid; gap: 16px; margin-top: 22px; max-width: 650px; }
+@media (max-width: 640px) { .agent-controls, .agent-detail, .agent-login { padding: 20px 18px; }.agent-controls > label, .agent-controls > .select-wrap { width: 100%; }.agent-controls { align-items: stretch; }.agent-page .pagination { flex-wrap: wrap; }.agent-page .pagination > div { margin-left: auto; }.agent-detail .mono { overflow-wrap: anywhere; font-size: 10px; } }

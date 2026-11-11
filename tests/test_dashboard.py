@@ -28,9 +28,8 @@ class DashboardTests(unittest.TestCase):
 
     def setUp(self):
         target = make_url(os.environ["SOC_TEST_POSTGRES_URL"])
-        if (target.host != "127.0.0.1" or target.port == 5432
-                or not target.database.startswith("soc_phase5_test_")):
-            raise RuntimeError("Dashboard tests require the isolated PostgreSQL runner target.")
+        from backend.testing.safety import test_target
+        test_target(target)
         IdentityCases.setUp(self)
         register_dashboard(self.app)
         self.app.config.update(DASHBOARD_NODE_URLS={}, DASHBOARD_FRONTEND_ORIGINS=("http://localhost:5173",))

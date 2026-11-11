@@ -1,0 +1,221 @@
+SOC DASHBOARD — FINAL VISUAL REDESIGN
+Project: Decentralized AI SOC System with Agentic AI
+Implementation: 10 November 2026
+Final verification resumed: 11 November 2026 (Asia/Karachi)
+
+Implemented in the existing React/Vite application. No dependencies added.
+Display identity: SOC Dashboard. Main page: Overview.
+Subtitle: AI-Powered Security Monitoring. Browser title: Decentralized AI SOC.
+Internal route names and technical identifiers are retained.
+
+VISUAL AND STRUCTURAL CHANGES
+
+Overview: integrated range/refresh header; six-metric ledger; a recent-incident
+workbench with a separate priority rail on wide desktops; attention-first stacked
+layout at narrower widths. The incident table exposes ID, stored classification,
+severity, source IP, correlation score, nodes, status, PKT activity time and a
+working investigation link. Per-node step-area charts replace stacked bars.
+Step lines preserve bucket values and zero buckets without smooth interpolation.
+The donut uses current stored severity counts and percentages, not reconstructed
+history. Node panels distinguish service health, stored activity and unavailable
+model/collector telemetry. Unauthenticated response counts remain unavailable.
+
+Navigation: four groups (Overview, Security, AI & Response, System), simple SOC
+Dashboard identity, current-page indicators, collapse shortcut, mobile dialog,
+API-driven health summary and existing analyst session/help controls. The Overview
+has one page heading. Detail ancestry links remain functional.
+
+Incident investigation: a compact case-context rail and a separate assessment/
+timestamp workspace. The asset is explicitly unavailable when the incident API
+does not expose it. AI navigation preserves incident ID; contributing detections,
+filters, missing references and chronological recorded activity remain available.
+The duplicate full-width AI navigation panel was removed.
+
+Detections: retained server search/filter/sort/pagination, clearer rule previews,
+separate event metadata, node assessment, rule evidence and ingestion snapshot.
+ML confidence, detection risk and correlation severity remain distinct. No
+incident relationship or per-detection severity is inferred.
+
+AI investigations: stored identity summary, a vertical recorded-stage workflow
+rail and an assessment canvas. Missing stages, provider/model and source data are
+explicit. Reasoning, uncertainty, deterministic policy, evidence, history and audit
+records remain available. No new graph or AI execution behavior is introduced.
+
+Human Approvals: a master/detail decision workspace on wide screens; selected
+record, evidence, reason and authorized controls remain together. Approval,
+execution and verification are separate. Small screens stack these sections.
+
+IP Blocks: enforcement-boundary explanation and separate target, authorization,
+reason and verification areas. Existing confirmed unblock dialog, asset scope,
+CSRF header, reason, request UUID and recorded history are preserved. Simulation
+is not presented as a real firewall change.
+
+Shared components: readable typography, aligned controls, semantic badges,
+consistent tokens, labelled mobile record cards and native sortable controls.
+Mobile cards retain every field. The old 600px table-height cap is disabled for
+cards so records cannot be clipped. Pagination remains server-side. PKT formatting,
+UTC query boundaries, cancellable reads and refresh cleanup are retained.
+
+SCREENSHOTS AND VISUAL COMPARISON
+
+Open frontend/block-integration-results/final-redesign/comparison.html.
+There are 24 before captures (12 views at 1440px and 390px), 60 final page captures
+(12 views at 1440, 1024, 820, 390 and 320px), plus five selected-approval captures.
+Before and after use identical viewport sizes (desktop 1440x1000, mobile390x844).
+Full-page height changes with the layout. Fixtures exist in tests only. Capture
+timestamps reflect execution time rather than a fabricated production timeline.
+
+Major views: Overview, Incidents, Incident Investigation, Detections, Detection
+Details, Node Monitoring, AI list, AI detail, Human Approvals, Blocks, Block Detail
+and Audit History. Selected approval screenshots demonstrate the decision panel.
+
+Manually inspected: before/after desktop Overview, desktop incident and AI
+investigation, selected approval, block detail, mobile Overview and AI workflow,
+and actual stored-data Overview and Detection Explorer. Native-width viewport
+extracts used for mobile readability are in logs/final-mobile-*-viewport.png.
+All remaining views/widths also receive automated overflow, console and axe scans;
+this is not a claim of a manual screen-reader or WCAG certification audit.
+
+ACTUAL BACKEND VERIFICATION
+
+The existing read-only browser script visited Overview, all-time incident and
+all-time detection lists, and Node Monitoring on the approved clone profile. API
+mutations were blocked. Four pages reported no page-level overflow. Screenshots:
+frontend/block-integration-results/sentinel-real-{command,incidents,detections,nodes}.png
+These retained technical artifact names are not application branding.
+Results: logs/final_dashboard_real_readonly.txt.
+
+Actual browser login/logout, session persistence and missing-CSRF/foreign-origin
+rejection passed for 127.0.0.1 and localhost through a private test profile.
+Report: logs/complete_integration_00da9de643e549739a25b8b7bfdeea0b/report.json
+That profile was stopped and its private test schema removed. Its public clone
+records stayed at 4,798 detections and 18 incidents, with identical before/after
+fingerprints and sequence values. No detection events, Groq requests, simulated
+blocks or real blocks were executed by that login run.
+
+PRESERVATION AND LIMITATIONS
+
+No backend, PostgreSQL configuration, original fyp_soc connection, historical data,
+model, feature extraction, correlation, graph, Groq prompt, enforcement adapter,
+startup script, environment secret or API contract was changed by this task.
+The guarded authentication test uses a disposable schema inside the previously
+approved clone, never the original database. The existing default managed profile
+was not stopped or reconfigured by this task; fixture servers and the private
+auth-test profile are temporary. Real clone/login checks below were performed
+on 10 November; the resumed final fixture/build checks run on 11 November.
+
+Approval/unblock UI behavior is exercised with intercepted synthetic responses.
+Real PayNova enforcement and a live Groq investigation were deliberately not rerun
+for visual verification. Their backend code is unchanged. Application operation
+continues to depend on configured analyst roles, asset scope and backend services.
+Missing historical fields remain unavailable. Mobile card lists use more vertical
+space to retain all fields; users can choose the supported page size. Wider dense
+registers retain bounded internal scrolling where necessary.
+
+No commit, push or merge. Branch: repair/auth-phase2. Unrelated pre-existing
+working-tree changes were preserved. Source inventory is compared against the
+pre-task copy in logs/final_redesign_checkpoint, not against the older Git HEAD.
+
+EXACT FRONTEND SOURCE/TEST INVENTORY
+
+Modified:
+  frontend/README.txt
+  frontend/index.html
+  frontend/src/components/ui.jsx
+  frontend/src/layouts/AppLayout.jsx
+  frontend/src/pages/AgentWorkspace.jsx
+  frontend/src/pages/BlockManagement.jsx
+  frontend/src/pages/CommandCenter.jsx
+  frontend/src/pages/DetectionDetails.jsx
+  frontend/src/pages/DetectionExplorer.jsx
+  frontend/src/pages/IncidentInvestigation.jsx
+  frontend/src/pages/IncidentManagement.jsx
+  frontend/src/pages/NodeMonitoring.jsx
+  frontend/src/pages/pages.jsx
+  frontend/src/styles/tokens.css
+  frontend/tests/browser/command-center.spec.js
+  frontend/tests/browser/detections.spec.js
+  frontend/tests/browser/foundation.spec.js
+  frontend/tests/browser/incidents.spec.js
+  frontend/tests/browser/operations.spec.js
+  frontend/tests/browser/sentinel.spec.js
+
+Created:
+  frontend/src/components/RecordFacts.jsx
+  frontend/src/styles/final-layout.css
+  frontend/tests/browser/final-design.spec.js
+  docs/final_dashboard_redesign.txt (this report)
+
+Generated evidence (not application source): logs/final_dashboard_*.txt/json,
+pre-task checkpoint, screenshots, comparison HTML and ignored Playwright reports.
+
+CONFIRMED REGRESSIONS CORRECTED DURING REVIEW
+
+1. The inherited .table-scroll max-height:600px clipped mobile record cards after
+   their layout changed. Mobile cards now have no height cap. Every final-design
+   width test checks card scrollHeight against clientHeight.
+2. The initial mobile navigation styling hid the existing node health links.
+   The full browser run caught this (85 passed, 1 failed). The links were restored;
+   the focused mobile navigation/Help regression then passed.
+3. Rendering rule previews directly could crash on non-string legacy entries and
+   produce duplicate React keys for repeated identifiers. The permanent synthetic
+   regression failed before correction and passed after it. The preview now counts
+   recorded entries, renders only string IDs with positional keys and identifies
+   unavailable entries. No stored rule or score is rewritten or deduplicated.
+
+VERIFIED UNIT/BUILD/AUTHENTICATION RESULTS
+
+Frontend unit suite: 30 passed, 0 failed, 0 skipped.
+Production build: passed after the final corrections.
+Actual browser authentication: 2 passed, 0 failed (numeric host and localhost).
+Focused correction checks: rule preview 1 passed; mobile navigation/Help 1 passed.
+The earlier full browser run and intentional failing reproduction are retained
+as diagnostic logs; they are not presented as final green verification.
+
+Commands used (PowerShell, from D:\Fyp\frontend unless noted):
+  cmd /c "npm test"
+  cmd /c "npm run build"
+  $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,0)
+  $listener.Start()
+  $env:SOC_FRONTEND_FIXTURE_PORT = [string]$listener.LocalEndpoint.Port
+  $listener.Stop()
+  cmd /c "npm run test:ui -- --workers=2 --output=block-integration-results/final-complete-artifacts"
+  # Guarded real auth check, from D:\Fyp:
+  .\venv\Scripts\python.exe -B -u tests/run_complete_integration.py --login-dashboard
+  # Existing guarded clone-only browser script, from frontend:
+  node tests/integration/read-only-design.mjs
+
+Model SHA-256 checks match the previously recorded artifacts:
+  Auth_Node.pkl
+    A5979FF86385023ACE04FB856592ED377622C9D645DE725BA4917D5D8EC2AA5F
+  Network_Node.pkl
+    DDE30DAC253B3EE1BD89C361C4191DB52CF2DB8615E447B24F1EE0E5A8A0A240
+  Web_Node.pkl
+    580F5E156529A4788BEF2D79E12E9B7A0E0AF47510AFDCF8797BA72F17ACFC51
+
+Git whitespace check: git -c core.whitespace=cr-at-eol diff --check, exit 0.
+Existing LF/CRLF warnings do not indicate a code/test failure.
+
+FINAL COMPLETE VERIFICATION — 11 NOVEMBER 2026
+
+Clean complete browser regression: 87 passed, 0 failed, 0 skipped (9.3 minutes).
+Log: logs/final_dashboard_browser_complete.txt
+Output: frontend/block-integration-results/final-complete-artifacts
+The interrupted final_dashboard_browser_verified.txt run is incomplete and is
+superseded by this clean, completed result.
+
+All five final-design captures passed at 1440, 1024, 820, 390 and 320px, including
+page overflow, mobile card clipping, console-error, branding and axe checks.
+The selected approval panel is scanned separately at every width. Existing
+keyboard/focus, filter, pagination, offline/recovery, approval and reasoned unblock
+regressions also pass. Fixture requests never execute PayNova enforcement.
+
+Final unit: 30 passed, 0 failed. Final production build: passed.
+No application source changed after these successful final checks began.
+Final screenshot review included the refreshed desktop Overview and mobile block
+lifecycle/history. Before/after comparison remains available at:
+frontend/block-integration-results/final-redesign/comparison.html
+
+Task inventory: 20 modified frontend files, 3 created frontend files, plus this
+report. Generated evidence is separate from application source. No commit, push
+or merge was performed.

@@ -1,3 +1,4 @@
+import { pktInput, pktInputToUtc } from '../services/time'
 import { useCallback, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ArrowUpRight, Database, Fingerprint, RefreshCw } from 'lucide-react'
@@ -10,15 +11,25 @@ import { detectionQuery, storedValue, validateDetectionPage } from '../services/
 import '../styles/incidents.css'
 import '../styles/detections.css'
 
+function RulePreview({ values }) {
+  if (!Array.isArray(values)) return 'Not available'
+  const identifiers = values.filter(value => typeof value === 'string')
+  return <span className="detection-rule-preview"><span className="mono">{values.length} recorded</span>
+    {identifiers.slice(0, 2).map((rule, index) => <code key={index}>{rule}</code>)}
+    {identifiers.length > 2 && <small>+{identifiers.length - 2} more in details</small>}
+    {identifiers.length < values.length && <small>Some identifiers unavailable</small>}
+  </span>
+}
+
 function DetectionFilters({ params, apply, reset }) {
   const fields = ['q', 'node', 'prediction', 'source_ip', 'attack_type', 'event_id', 'risk_min', 'risk_max']
   const [draft, setDraft] = useState(() => Object.fromEntries(fields.map(key => [key, params.get(key) || ''])))
   const [range, setRange] = useState(params.get('range') || '24h')
-  const [from, setFrom] = useState(params.get('from')?.slice(0, 16) || '')
-  const [to, setTo] = useState(params.get('to')?.slice(0, 16) || '')
+  const [from, setFrom] = useState(pktInput(params.get('from')))
+  const [to, setTo] = useState(pktInput(params.get('to')))
   const change = key => event => setDraft(previous => ({ ...previous, [key]: event.target.value }))
   function clear() { setDraft(Object.fromEntries(fields.map(key => [key, '']))); setRange('24h'); setFrom(''); setTo(''); reset() }
-  return <form className="incident-filter-form" aria-label="Detection filters" onSubmit={event => { event.preventDefault(); apply({ ...draft, range, from: range === 'custom' ? from + 'Z' : '', to: range === 'custom' ? to + 'Z' : '' }) }}>
+  return <form className="incident-filter-form" aria-label="Detection filters" onSubmit={event => { event.preventDefault(); apply({ ...draft, range, from: range === 'custom' ? pktInputToUtc(from) : '', to: range === 'custom' ? pktInputToUtc(to) : '' }) }}>
     <div className="incident-filter-primary"><SearchInput label="Search detections" placeholder="Search stored attack type or source IP…" maxLength={200} value={draft.q} onChange={change('q')} />
       <Select label="Detection node" value={draft.node} onChange={change('node')}><option value="">All nodes</option>{Object.entries(NODE_NAMES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}{draft.node && !Object.hasOwn(NODE_NAMES, draft.node) && <option>{draft.node}</option>}</Select>
       <Select label="Stored prediction" value={draft.prediction} onChange={change('prediction')}><option value="">All predictions</option><option value="0">Prediction 0</option><option value="1">Prediction 1</option></Select>
@@ -30,7 +41,7 @@ function DetectionFilters({ params, apply, reset }) {
         <label className="incident-field">Exact stored attack type<input maxLength={100} value={draft.attack_type} onChange={change('attack_type')} /></label>
         <label className="incident-field">Exact event UUID<input maxLength={36} value={draft.event_id} onChange={change('event_id')} placeholder="Sender-generated event UUID" /></label>
       </div></details><div className="incident-filter-actions"><Button type="button" variant="ghost" onClick={clear}>Reset</Button><FilterSubmit /></div>
-    </div><p className="incident-filter-help">Filtering and search apply to the database, not just this page. Dates use event time in UTC. The API does not provide per-detection severity.</p>
+    </div><p className="incident-filter-help">Filtering and search apply to the database, not just this page. Dates display in PKT; queries use UTC event-time boundaries. The API does not provide per-detection severity.</p>
   </form>
 }
 
@@ -61,11 +72,11 @@ export default function DetectionExplorer() {
     { ...sortable('risk_score', 'Stored risk'), render: value => <RiskIndicator score={value} /> },
     { key: 'ml_confidence', label: 'Confidence · raw', mono: true, render: storedValue },
     { key: 'source_ip', label: 'Source IP', mono: true, render: storedValue },
-    { key: 'triggered_rules', label: 'Rules', render: value => Array.isArray(value) ? <span className="mono">{value.length}</span> : 'Not available' },
-    { ...sortable('timestamp', 'Event time · UTC'), mono: true, render: value => <RecordTime value={value} /> },
+    { key: 'triggered_rules', label: 'Rules', render: value => <RulePreview values={value} /> },
+    { ...sortable('timestamp', 'Event time · PKT'), mono: true, render: value => <RecordTime value={value} /> },
   ]
-  return <div className="page incident-page detection-page"><PageHeading title="Detection explorer" description="Inspect stored security signals, model outputs, and rule evidence." action={<><Badge tone="accent">Read-only records</Badge><Button icon={RefreshCw} onClick={resource.refresh} disabled={resource.loading || resource.status === 'offline'}>Refresh detections</Button></>} />
-    <div className="incident-view-bar"><span><Database size={14} /> Stored detection history</span><Select label="Detection refresh interval" value={interval} onChange={event => setIntervalValue(Number(event.target.value))}><option value="0">Manual refresh</option><option value="60000">Refresh every minute</option><option value="300000">Refresh every 5 minutes</option></Select></div><ReadStatus resource={resource} />
+  return <div className="page incident-page detection-page"><PageHeading title="Detections" description="Inspect stored security signals, model outputs, and rule evidence." action={<><Badge tone="accent">Read-only records</Badge><Button icon={RefreshCw} onClick={resource.refresh} disabled={resource.loading || resource.status === 'offline'}>Refresh detections</Button></>} />
+    <div className="incident-view-bar"><span><Database size={14} /> Stored detection history</span><Select label="Detection refresh interval" value={interval} onChange={event => setIntervalValue(Number(event.target.value))}><option value="0">Manual refresh</option><option value="5000">Refresh every 5 seconds</option><option value="10000">Refresh every 10 seconds</option><option value="60000">Refresh every minute</option><option value="300000">Refresh every 5 minutes</option></Select></div><ReadStatus resource={resource} />
     <Card className="incident-register detection-register"><div className="incident-register-heading"><div><h2>Detection register</h2><p>{page ? `${page.total_items.toLocaleString()} matching ${page.total_items === 1 ? 'record' : 'records'}` : 'Record count unavailable'}</p></div><span className="incident-scope">Stored node outputs · no attack verdict inferred</span></div>
       <DetectionFilters key={search} params={params} apply={update} reset={() => setParams({})} />
       <ResourceState resource={resource}><DataTable columns={columns} rows={rows} onRowClick={row => navigate(`/detections/${row.id}`, { state: { returnTo } })} empty={<EmptyState icon={Fingerprint} title="No matching detections" description="No stored records match this filter or page. Adjust your filters to explore another slice of event history." action={<Button onClick={() => setParams({})}>Reset filters</Button>} />} /></ResourceState>

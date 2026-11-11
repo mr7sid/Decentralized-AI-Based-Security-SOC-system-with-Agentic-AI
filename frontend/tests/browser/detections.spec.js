@@ -1,6 +1,24 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { installDetectionFixtures } from './detection-fixtures'
+import { installDetectionFixtures, detectionRecords } from './detection-fixtures'
+import { installFixtures } from './command-fixtures'
+
+test.beforeEach(async ({ page }) => { await installFixtures(page) })
+
+test('rule previews tolerate repeated IDs and malformed legacy entries without exposing raw objects', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+  await page.route('**/api/dashboard/detections?*', route => route.fulfill({ json: {
+    data: { items: [{ ...detectionRecords()[0], triggered_rules: [{ sensitive_raw_value: 'must-not-render' }, 'A1_BRUTE_FORCE', 'A1_BRUTE_FORCE', null] }] },
+    meta: { pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 } },
+  } }))
+  await page.goto('/detections')
+  await expect(page.locator('.detection-rule-preview')).toContainText('4 recorded')
+  await expect(page.locator('.detection-rule-preview code')).toHaveCount(2)
+  await expect(page.locator('body')).not.toContainText('must-not-render')
+  expect(errors).toEqual([])
+})
 
 test('server pagination and sorting work; detail navigation preserves the explorer view', async ({ page }) => {
   await installDetectionFixtures(page)
@@ -38,8 +56,8 @@ test('supported search, node, zero prediction, risk bounds, exact fields and UTC
   await page.getByLabel('Exact source IP', { exact: true }).fill('192.0.2.30')
   await page.getByLabel('Exact stored attack type').fill('Authentication observation')
   await page.getByRole('combobox', { name: 'Time range' }).selectOption('custom')
-  await page.getByLabel('From UTC').fill('2020-01-01T00:00')
-  await page.getByLabel('To UTC').fill('2099-01-01T00:00')
+  await page.getByLabel('From PKT').fill('2020-01-01T05:00')
+  await page.getByLabel('To PKT').fill('2099-01-01T05:00')
   await page.getByRole('button', { name: 'Apply filters' }).click()
   await expect(page.getByText('1 matching record', { exact: true })).toBeVisible()
   for (const [key, value] of Object.entries({ q: '192.0.2.30', node: 'authentication_node', prediction: '0', risk_min: '0', risk_max: '1', source_ip: '192.0.2.30', attack_type: 'Authentication observation', from: '2020-01-01T00:00:00.000Z' })) expect(last.searchParams.get(key)).toBe(value)
@@ -49,7 +67,7 @@ test('supported search, node, zero prediction, risk bounds, exact fields and UTC
   await expect(page.getByText('37 matching records')).toBeVisible()
 })
 
-test('list loading, failure, empty and offline states never display stale records', async ({ page, context }) => {
+test('list refresh retains data in flight, then hides failed or offline records', async ({ page, context }) => {
   await installDetectionFixtures(page)
   await page.goto('/detections')
   await expect(page.getByText('37 matching records')).toBeVisible()
@@ -60,7 +78,7 @@ test('list loading, failure, empty and offline states never display stale record
   await expect(page.getByText('37 matching records')).toBeVisible()
   await page.route('**/api/dashboard/detections?*', async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.fulfill({ status: 503, json: { error: { message: 'Detection history unavailable.' } } }) })
   await page.getByRole('button', { name: 'Refresh detections' }).click()
-  await expect(page.getByRole('status', { name: 'Loading data' })).toBeVisible()
+  await expect(page.getByRole('status', { name: 'Loading data' })).toHaveCount(0)
   await expect(page.getByRole('alert')).toContainText('Detection history unavailable.')
   await expect(page.locator('.detection-record-link')).toHaveCount(0)
   await page.unrouteAll({ behavior: 'wait' })
@@ -151,13 +169,13 @@ test('automatic refresh stops on navigation and detail requests are cancelled', 
   await expect.poll(() => calls).toBe(before + 1)
   await expect(page.getByRole('button', { name: 'Refresh detections' })).toBeEnabled()
   await page.locator('.desktop-sidebar .nav-link[href="/nodes"]').click()
-  await expect(page.getByRole('heading', { name: 'Node monitoring', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Node Monitoring', exact: true })).toBeVisible()
   const stopped = calls
   await page.clock.fastForward(180000)
   expect(calls).toBe(stopped)
 })
 
-for (const [label, width, height] of [['desktop', 1440, 1100], ['tablet', 820, 1180], ['mobile', 390, 844], ['small-mobile', 320, 740]]) {
+for (const [label, width, height] of [['desktop', 1440, 1100], ['laptop', 1024, 900], ['tablet', 820, 1180], ['mobile', 390, 844], ['small-mobile', 320, 740]]) {
   test(`detection list and details ${label}: accessible responsive fixture screenshots`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await installDetectionFixtures(page)

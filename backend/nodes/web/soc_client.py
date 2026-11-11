@@ -1,10 +1,9 @@
 import requests
 from backend.nodes.event_identity import ensure_event_id
+from backend.nodes.forwarding import central_endpoint, delivery_details
 
 
-SOC_DETECTIONS_URL = (
-    "http://127.0.0.1:5000/api/detections"
-)
+SOC_DETECTIONS_URL = central_endpoint()
 
 
 def send_detection_to_soc(detection):
@@ -22,10 +21,7 @@ def send_detection_to_soc(detection):
         )
 
         if response.status_code in [200, 201]:
-            return {
-                "sent": True,
-                "status_code": response.status_code
-            }
+            return delivery_details(response, detection)
 
         return {
             "sent": False,

@@ -52,6 +52,8 @@ app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
 db.init_app(app)
 app.add_url_rule("/ready", view_func=readiness_check, methods=["GET"])
 register_dashboard(app)
+from backend.agent import register_agent
+register_agent(app)
 
 
 # ---------------------------------------------------------

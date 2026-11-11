@@ -187,6 +187,7 @@ def correlate_detection(detection):
         minutes=ACTIVE_WINDOW_MINUTES
     )
 
+    all_active_observations = list(active_detections)
     active_detections = [
         item
         for item in active_detections
@@ -418,6 +419,10 @@ def correlate_detection(detection):
     # 8. FINAL SCORE
     # -----------------------------------------------------
 
+    from backend.correlation.escalation import sustained_floor
+    floor, escalation_reasons = sustained_floor(all_active_observations, detection.timestamp)
+    score = max(score, floor)
+    reasons.extend(escalation_reasons)
     score = min(
         round(
             float(score),

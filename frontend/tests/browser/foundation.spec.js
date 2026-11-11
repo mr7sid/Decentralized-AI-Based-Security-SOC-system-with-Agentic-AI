@@ -3,13 +3,29 @@ import AxeBuilder from '@axe-core/playwright'
 import { installFixtures } from './command-fixtures'
 import { installIncidentFixtures } from './incident-fixtures'
 import { installDetectionFixtures } from './detection-fixtures'
+import { mkdir, writeFile, unlink } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 
 test.beforeEach(async ({ page }) => { await installFixtures(page); await installIncidentFixtures(page); await installDetectionFixtures(page) })
 
+test('generated HTML reports never reload the running dashboard', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible()
+  await mkdir('block-integration-results', { recursive: true })
+  const path = `block-integration-results/watcher-${randomUUID()}.html`
+  const reloaded = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame(), timeout: 1500 })
+    .then(() => true, error => { if (error.name === 'TimeoutError') return false; throw error })
+  try {
+    await writeFile(path, '<!doctype html><html><body>Generated test snapshot only.</body></html>')
+    expect(await reloaded).toBe(false)
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible()
+  } finally { await unlink(path) }
+})
+
 const routes = [
-  ['/command-center', 'SOC command center'], ['/incidents', 'Incident management'],
-  ['/investigation', 'Incident investigation'], ['/detections', 'Detection explorer'],
-  ['/nodes', 'Node monitoring'], ['/ai-operations', 'Agentic AI operations'], ['/approvals', 'Human approval center'],
+  ['/command-center', 'Overview'], ['/incidents', 'Incidents'],
+  ['/detections', 'Detections'],
+  ['/nodes', 'Node Monitoring'], ['/ai-operations', 'AI Investigations'], ['/approvals', 'Human Approvals'],
 ]
 
 test('desktop navigation, sidebar collapse, deep links, and dashboard-only requests', async ({ page }) => {
@@ -18,7 +34,7 @@ test('desktop navigation, sidebar collapse, deep links, and dashboard-only reque
   page.on('pageerror', error => errors.push(error.message))
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'SOC command center' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
   for (const [path, title] of routes) {
     await page.locator(`.desktop-sidebar .nav-link[href="${path}"]`).click()
     await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
@@ -35,15 +51,18 @@ test('desktop navigation, sidebar collapse, deep links, and dashboard-only reque
   await expect(page.locator('.desktop-sidebar .nav-link.active')).toHaveCount(1)
   await page.goto('/does-not-exist')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
-  expect(requests.every(url => new URL(url).pathname.startsWith('/api/dashboard/'))).toBe(true)
+  expect(requests.every(url => new URL(url).pathname.startsWith('/api/dashboard/') || ['/api/agent/status', '/api/agent/session', '/health', '/ready'].includes(new URL(url).pathname))).toBe(true)
   expect(errors).toEqual([])
 })
 
-for (const [label, width, height] of [['desktop', 1440, 1000], ['tablet', 820, 1180], ['mobile', 390, 844], ['small-mobile', 320, 740]]) {
+for (const [label, width, height] of [['desktop', 1440, 1000], ['laptop', 1024, 900], ['tablet', 820, 1180], ['mobile', 390, 844], ['small-mobile', 320, 740]]) {
   test(`${label}: all pages fit the viewport and meet automated accessibility checks`, async ({ page }) => {
     // Seven full-page accessibility scans and screenshots share this test.
     test.setTimeout(60000)
     await page.setViewportSize({ width, height })
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
     for (const [path, title] of routes) {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
@@ -51,8 +70,9 @@ for (const [label, width, height] of [['desktop', 1440, 1000], ['tablet', 820, 1
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
       expect(results.violations.map(item => ({ id: item.id, nodes: item.nodes.map(node => node.target) }))).toEqual([])
-      if (label !== 'small-mobile') await page.screenshot({ path: `test-results/screenshots/${label}-${path.slice(1)}.png`, fullPage: true })
+      await page.screenshot({ path: `test-results/screenshots/${label}-${path.slice(1)}.png`, fullPage: true })
     }
+    expect(errors).toEqual([])
   })
 }
 
@@ -64,8 +84,8 @@ test('mobile navigation and workspace dialog trap focus and close with Escape', 
   await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible()
   await page.keyboard.press('Shift+Tab')
   expect(await page.evaluate(() => !!document.activeElement.closest('[role="dialog"]'))).toBe(true)
-  await page.getByRole('link', { name: 'Node monitoring', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Node monitoring', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Node Monitoring', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Node Monitoring', exact: true })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: 'Workspace information' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()

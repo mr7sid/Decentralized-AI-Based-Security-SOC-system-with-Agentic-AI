@@ -10,7 +10,7 @@ test('time ranges share exact UTC boundaries and default refresh is bounded', ()
     assert.equal(Date.parse(result.to) - Date.parse(result.from), hours * 3600000)
     assert.equal(result.to, now.toISOString())
   }
-  assert.equal(DEFAULT_REFRESH, 60000)
+  assert.equal(DEFAULT_REFRESH, 10000)
 })
 
 test('all five sources receive identical boundaries and the same cancellation signal', async () => {

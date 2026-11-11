@@ -9,7 +9,8 @@ from backend.nodes.web.state_tracker import (
 
 SQLI_PATTERN = re.compile(
     r"(?:union\s+select|<script|eval\(|base64_decode|"
-    r"\bor\s+1=1\b|drop_table|select\s+.*\s+from|union\b)",
+    r"\bor\s+['\"]?1['\"]?\s*=\s*['\"]?1['\"]?(?!\w)|"
+    r"drop_table|select\s+.*\s+from|union\b)",
     re.IGNORECASE
 )
 

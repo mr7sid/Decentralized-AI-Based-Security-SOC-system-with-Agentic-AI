@@ -1,22 +1,32 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source('../');
 
 :root {
   color-scheme: dark;
-  --canvas: #080D18;
-  --surface: #111B2B;
-  --surface-elevated: #1A283B;
-  --accent: #38BDF8;
-  --text-primary: #E8EFF8;
-  --text-secondary: #94A3B8;
-  --success: #22C55E;
-  --warning: #F59E0B;
-  --critical: #F43F5E;
-  --high: #FB923C;
-  --border: #253247;
+  --canvas: #161616;
+  --surface: #262626;
+  --surface-elevated: #303030;
+  --accent: #78A9FF;
+  --text-primary: #F4F4F4;
+  --text-secondary: #A8A8A8;
+  --success: #42BE65;
+  --warning: #F1C21B;
+  --critical: #FA4D56;
+  --high: #FF832B;
+  --border: #393939;
+  --sidebar-surface: #202020;
+  --field-surface: #202020;
+  --selected-surface: #333333;
+  --on-accent: #161616;
+  --accent-hover: #A6C8FF;
+  --critical-foreground: #FFB3B8;
+  --series-authentication: var(--accent);
+  --series-network: #BE95FF;
+  --series-web: #C6C6C6;
+  --shadow-color: #000000;
   --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-md: 12px;
   --radius-lg: 14px;
-  --shadow-panel: 0 4px 24px #00000012, 0 1px 2px #00000014;
+  --shadow-panel: 0 6px 22px color-mix(in srgb, var(--shadow-color) 9.4%, transparent), 0 1px 2px color-mix(in srgb, var(--shadow-color) 12.5%, transparent);
   --font-interface: 'Inter Variable', Inter, system-ui, sans-serif;
   --font-technical: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
 }

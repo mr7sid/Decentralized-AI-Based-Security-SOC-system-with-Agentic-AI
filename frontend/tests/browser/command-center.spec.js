@@ -19,9 +19,28 @@ test('empty data is shown as actual zeroes with honest empty states', async ({ p
   await installFixtures(page, { empty: true })
   await page.goto('/')
   await expect(page.locator('.cc-metrics .metric-value').first()).toHaveText('0')
+  await expect(page.locator('.cc-metrics .metric').filter({ hasText: 'Critical threats' }).locator('.metric-value')).toHaveText('0')
   await expect(page.getByText('No detection activity', { exact: true })).toBeVisible()
   await expect(page.getByText('No incidents in this range', { exact: true })).toHaveCount(2)
   await expect(page.locator('.recharts-area')).toHaveCount(0)
+})
+
+test('a pending refresh keeps populated charts and KPI elements mounted without a skeleton flash', async ({ page }) => {
+  await installFixtures(page)
+  await page.goto('/')
+  const metric = page.locator('.cc-metrics .metric-value').first()
+  await expect(metric).toHaveText('900')
+  await metric.evaluate(element => { window.savedMetricElement = element })
+  let release, entered = false
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route('**/api/dashboard/**', async route => { entered = true; await gate; await route.fallback() })
+  await page.getByRole('button', { name: 'Refresh data' }).click()
+  await expect.poll(() => entered).toBe(true)
+  await expect(metric).toHaveText('900')
+  expect(await metric.evaluate(element => element === window.savedMetricElement)).toBe(true)
+  await expect(page.getByRole('status', { name: 'Loading data' })).toHaveCount(0)
+  release()
+  await expect(metric).toHaveText('900')
 })
 
 test('pending requests show skeletons and disable manual refresh', async ({ page }) => {
@@ -47,7 +66,7 @@ test('failed refresh removes previous values; partial errors preserve only succe
   await page.route('**/api/dashboard/overview?*', route => route.fulfill({ status: 503, json: { error: { message: 'Overview unavailable.' } } }))
   await page.getByRole('button', { name: 'Refresh data' }).click()
   await expect(page.getByText('Partial data', { exact: true })).toBeVisible()
-  await expect(page.locator('.cc-metrics .has-value')).toHaveCount(0)
+  await expect(page.locator('.cc-metrics .has-value')).toHaveCount(1)
   await expect(page.locator('.cc-incidents')).toContainText('Potential Multi-Stage Intrusion')
   await page.route('**/api/dashboard/**', route => route.abort('connectionrefused'))
   await page.getByRole('button', { name: 'Refresh data' }).click()
@@ -76,7 +95,7 @@ test('time-range selector uses identical range on every query and cancels supers
   urls.length = 0
   await page.getByRole('combobox', { name: 'Dashboard time range' }).selectOption('7d')
   await expect(page.getByText('Dashboard connected', { exact: true })).toBeVisible()
-  await expect.poll(() => urls.length).toBe(5)
+  await expect.poll(() => urls.length).toBe(6)
   const from = urls[0].searchParams.get('from'), to = urls[0].searchParams.get('to')
   expect(Date.parse(to) - Date.parse(from)).toBe(7 * 86400000)
   expect(urls.every(url => url.searchParams.get('from') === from && url.searchParams.get('to') === to)).toBe(true)
@@ -125,7 +144,7 @@ test('changing range cancels pending requests and late responses cannot replace 
   await expect(page.getByRole('combobox', { name: 'Dashboard time range' })).toHaveValue('7d')
 })
 
-for (const [label, width, height] of [['desktop', 1440, 1100], ['tablet', 820, 1180], ['mobile', 390, 844], ['small-mobile', 320, 740]]) {
+for (const [label, width, height] of [['desktop', 1440, 1100], ['laptop', 1024, 900], ['tablet', 820, 1180], ['mobile', 390, 844], ['small-mobile', 320, 740]]) {
   test(`Command Center ${label}: representative fixture, accessibility, and responsive screenshot`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await installFixtures(page)

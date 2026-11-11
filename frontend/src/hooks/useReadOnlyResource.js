@@ -6,6 +6,9 @@ export default function useReadOnlyResource(loader, key, { enabled = true, inter
   const [result, setResult] = useState({ key: null, status: 'idle', data: null, error: null })
   const busy = useRef(false)
   const refresh = useCallback(() => { if (!busy.current) setRevision(value => value + 1) }, [])
+  // A committed mutation must invalidate an in-flight pre-mutation snapshot.
+  // Effect cleanup aborts that read before the replacement read starts.
+  const invalidate = useCallback(() => setRevision(value => value + 1), [])
   useEffect(() => {
     if (!enabled) return
     let active = true, timer, pending
@@ -14,7 +17,9 @@ export default function useReadOnlyResource(loader, key, { enabled = true, inter
       busy.current = true
       const controller = new AbortController()
       pending = controller
-      setResult({ key, status: 'loading', data: null, error: null })
+      setResult(previous => previous.key === key && previous.status === 'ready'
+        ? { ...previous, refreshing: true }
+        : { key, status: 'loading', data: null, error: null })
       try {
         const data = await loader(controller.signal)
         if (active && !controller.signal.aborted) setResult({ key, status: 'ready', data, error: null, checkedAt: new Date().toISOString() })
@@ -55,5 +60,5 @@ export default function useReadOnlyResource(loader, key, { enabled = true, inter
   }, [loader, key, enabled, revision, interval])
   const current = !enabled ? { status: 'idle', data: null, error: null }
     : result.key !== key ? { status: 'loading', data: null, error: null } : result
-  return { ...current, loading: current.status === 'loading', refresh }
+  return { ...current, loading: current.status === 'loading', refresh, invalidate }
 }

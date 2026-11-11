@@ -2,5 +2,8 @@ node_modules/
 dist/
 test-results/
 playwright-report/
+integration-results/
+agent-integration-results/
 .env
 .env.*
+block-integration-results/

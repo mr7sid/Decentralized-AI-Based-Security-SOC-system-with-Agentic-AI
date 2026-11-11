@@ -68,8 +68,9 @@ export function Skeleton({ lines = 3 }) {
 
 export function DataTable({ columns, rows = [], rowKey = 'id', empty, onRowClick }) {
   return <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable data table">
+    <p className="table-scroll-hint">Scroll horizontally to review all columns.</p>
     <table><thead><tr>{columns.map(column => <th key={column.key} scope="col" aria-sort={column.sortDirection} className={column.align === 'right' ? 'text-right' : ''}>{column.renderHeader ? column.renderHeader() : column.label}</th>)}</tr></thead>
-      <tbody>{rows.map(row => <tr key={row[rowKey]} onClick={onRowClick ? event => { if (!event.target.closest('a,button,input,select,summary') && !window.getSelection()?.toString()) onRowClick(row) } : undefined}>{columns.map(column => <td key={column.key} className={`${column.mono ? 'mono' : ''} ${column.align === 'right' ? 'text-right' : ''}`}>
+      <tbody>{rows.map(row => <tr key={row[rowKey]} onClick={onRowClick ? event => { if (!event.target.closest('a,button,input,select,summary') && !window.getSelection()?.toString()) onRowClick(row) } : undefined}>{columns.map(column => <td key={column.key} data-label={column.label} className={`${column.mono ? 'mono' : ''} ${column.align === 'right' ? 'text-right' : ''}`}>
         {column.render ? column.render(row[column.key], row) : row[column.key] ?? '—'}</td>)}</tr>)}
         {!rows.length && <tr><td colSpan={columns.length} className="empty-cell">{empty}</td></tr>}
       </tbody></table>
@@ -102,12 +103,15 @@ export function Dialog({ title, children, onClose, restoreFocusTo, className = '
       if (event.key !== 'Tab') return
       const items = focusable(), first = items[0], last = items.at(-1)
       if (!items.length) { event.preventDefault(); content.focus() }
+      else if (!content.contains(document.activeElement)) { event.preventDefault(); (event.shiftKey ? last : first).focus() }
       else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
     }
-    content.addEventListener('keydown', keyboard)
+    // Disabling an in-flight action can move focus to document.body. Modal
+    // Escape and Tab handling must continue to work in that state.
+    document.addEventListener('keydown', keyboard)
     return () => {
-      content.removeEventListener('keydown', keyboard)
+      document.removeEventListener('keydown', keyboard)
       document.body.style.overflow = overflow
       // React must remove background inertness before the trigger can focus.
       requestAnimationFrame(() => (restoreFocusTo?.current || previous)?.focus())

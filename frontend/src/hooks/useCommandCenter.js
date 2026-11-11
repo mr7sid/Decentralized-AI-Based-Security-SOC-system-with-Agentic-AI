@@ -9,6 +9,7 @@ export default function useCommandCenter() {
   const [revision, setRevision] = useState(0)
   const [state, setState] = useState({ status: 'loading', panels: {}, bounds: null, updatedAt: null })
   const busy = useRef(false)
+  const loadedRange = useRef(null)
   const { setDashboard } = useConnection()
   const refresh = useCallback(() => { if (!busy.current) setRevision(value => value + 1) }, [])
 
@@ -21,13 +22,16 @@ export default function useCommandCenter() {
       const requestController = new AbortController()
       controller = requestController
       const bounds = timeRange(range)
-      setState(previous => ({ ...previous, status: 'loading', panels: {}, bounds }))
-      setDashboard('loading')
+      setState(previous => previous.rangeKey === range && Object.keys(previous.panels).length
+        ? { ...previous, refreshing: true }
+        : { ...previous, status: 'loading', panels: {}, bounds, rangeKey: range })
+      if (loadedRange.current !== range) setDashboard('loading')
       const panels = await loadCommandCenter(api, bounds, requestController.signal)
       if (!alive || requestController.signal.aborted) return
       const successes = Object.values(panels).filter(panel => panel.data).length
       const status = successes === 5 ? 'ready' : successes ? 'partial' : 'error'
-      setState({ status, panels, bounds, updatedAt: new Date().toISOString() })
+      setState({ status, panels, bounds, rangeKey: range, updatedAt: status === 'ready' ? new Date().toISOString() : null })
+      loadedRange.current = range
       setDashboard(status)
       busy.current = false
       if (interval) timer = setTimeout(run, interval)

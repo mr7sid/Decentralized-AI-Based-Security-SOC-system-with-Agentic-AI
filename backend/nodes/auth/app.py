@@ -13,6 +13,7 @@ from .rules import evaluate_auth_rules
 from .soc_client import send_detection
 from .state_tracker import AuthStateTracker
 from backend.nodes.event_identity import new_event_id, parse_event_id
+from backend.agent.ingestion_identity import accept_node_context, sign_detection
 
 
 app = Flask(__name__)
@@ -165,6 +166,7 @@ def receive_auth_event():
         }), 400
 
     try:
+        context = accept_node_context(event, request.headers)
         event_id = new_event_id(event)
         # Features include this attempt, but counters are retained only after
         # all local analysis and detection assembly succeed.
@@ -191,7 +193,9 @@ def receive_auth_event():
                 "action": ml_result["action"],
                 "triggered_rules": triggered_rules,
                 "timestamp": event["timestamp"],
+                "behavior": {"login_failed": not event['login_successful']},
             }
+            sign_detection(detection, context)
 
     except ValueError as error:
 

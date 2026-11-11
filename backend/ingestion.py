@@ -73,6 +73,14 @@ def canonicalize(payload):
                 raise ValueError(f"{name} must be a string when supplied.")
             _validate_text(payload[name])
             canonical[name] = payload[name]
+    if 'behavior' in payload:
+        value = payload['behavior']
+        if (not isinstance(value, dict) or set(value) != {'login_failed'}
+                or type(value['login_failed']) is not bool or payload['node'] != 'authentication_node'):
+            raise ValueError('Invalid authentication behavior metadata.')
+        canonical['behavior'] = value
+    if 'asset_context' in payload:
+        canonical['asset_context'] = payload['asset_context']
     return parse_event_id(payload.get("event_id")), canonical, timestamp
 
 
@@ -113,6 +121,13 @@ def _replay(existing, canonical):
 def ingest_detection(payload):
     try:
         event_id, canonical, timestamp = canonicalize(payload)
+        from backend.agent.ingestion_identity import verify_detection
+        settings = current_app.config.get('AGENT_SETTINGS', {})
+        context = verify_detection(payload, settings.get('assets', {}))
+        if context is not None:
+            from backend.agent.storage import guard_url
+            guard_url(db.engine.url)
+            if not event_id: raise ValueError('Attributed detections require an event UUID.')
     except (ValueError, OverflowError) as error:
         return jsonify({"error": str(error)}), 400
 
@@ -131,6 +146,9 @@ def ingest_detection(payload):
         )
         db.session.add(detection)
         db.session.flush()  # IDs and evidence visible within this transaction.
+        if context is not None:
+            from backend.agent.ingestion_identity import attribute
+            attribute(db.session.connection(), detection.id, context, canonical['node'], settings)
         correlation = correlate_detection(detection)
         incident = create_or_update_incident(detection, correlation)
         body = dict(message="Detection stored successfully", detection=detection.to_dict(),

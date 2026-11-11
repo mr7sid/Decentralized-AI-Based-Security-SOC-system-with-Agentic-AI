@@ -1,0 +1,163 @@
+SOC DASHBOARD - REMAINING FRONTEND IMPLEMENTATION REVIEW
+======================================================
+Verification date: 27 October 2026 (Asia/Karachi)
+Project: Decentralized AI SOC System with Agentic AI
+
+Completed scope
+---------------
+Node Monitoring now reads /api/dashboard/nodes, with 1h/24h/7d/30d stored
+activity ranges, independent point-in-time health results, UTC timestamps,
+manual/1/5-minute refresh, cancellable reads and node-filtered explorer links.
+The API's healthy/unreachable/invalid_response/not_configured states remain
+distinct. Invalid responses are labelled Unexpected response. Zero event
+activity remains zero even when health is good; unreachable services can still
+have stored history. No unsupported resource or collector telemetry is shown.
+
+Agentic AI Operations and Human Approval Center now have complete informational
+layouts. Both explicitly say Not Implemented. MONITOR, ALERT and REQUEST_BLOCK
+are design intent only. No working agent/approval/action controls or invented
+records are present. Human authorization is required for any future blocking.
+
+Existing operational pages retain their layouts and behavior. Corrections:
+- Removed outdated investigation/workspace foundation copy.
+- Clarified that node prediction can include rules; it is not purely ML output.
+- Shared shell documentation now accurately identifies the connected pages.
+- Kept fixture navigation tests isolated after connecting Node Monitoring.
+- Added a validated configurable loopback port for fixture browser tests.
+
+Files created (all under frontend/)
+-----------------------------------
+FINAL_REVIEW.txt
+src/pages/NodeMonitoring.jsx
+src/services/nodes.js
+src/styles/operations.css
+tests/nodes.test.js
+tests/browser/operations.spec.js
+tests/run_integration.py
+tests/integration/vite.config.js
+tests/integration/playwright.config.js
+tests/integration/dashboard.spec.js
+
+Files modified (all under frontend/)
+------------------------------------
+.gitignore
+README.txt
+playwright.config.js
+src/App.jsx
+src/layouts/AppLayout.jsx
+src/pages/CommandCenter.jsx
+src/pages/IncidentInvestigation.jsx
+src/pages/pages.jsx
+tests/browser/detections.spec.js
+tests/browser/foundation.spec.js
+tests/browser/incidents.spec.js
+
+Build and tests
+---------------
+Production build: PASS (npm.cmd run build).
+Complete frontend unit suite: 23 passed, 0 failed, 0 skipped (npm.cmd test).
+Final complete fixture browser suite: 50 passed, 0 failed (4.7 minutes).
+Real Flask/PostgreSQL browser/API integration: 5 passed, 0 failed.
+Complete isolated backend regression: 241 discovered, 233 passed, 8 skipped,
+0 failures/errors. The eight skips are the previous Phase 7 ingestion HTTP
+scenarios, which require their separate ingestion runner; this task adds and
+runs a distinct five-test read-only dashboard integration harness.
+
+Browser checks include the existing Command Center, incident and detection
+regressions, plus node states, future workspaces, real filtering/pagination,
+loading, empty, error, offline/online recovery, request cancellation and refresh
+cleanup. Populated-page fixture scans check console errors, document overflow
+and axe WCAG 2 A/AA + 2.1 AA at 1440/820/390/320px. Intentional 503/offline
+failure tests are separate from zero-console-error populated-page checks.
+
+The first integration startup attempt exposed a Windows stdout-pipe inheritance
+issue in the new test harness. Only that disposable cluster was stopped; startup
+was corrected to avoid capturing PostgreSQL server handles. Subsequent runs
+passed. One initial fixture run attempted a stopped localhost:5000 backend when
+an old navigation test entered the newly connected Nodes page. Added explicit
+node fixtures, then repeated the complete suite. No production DB was reached.
+
+Final real-service integration
+------------------------------
+Report: ../logs/frontend_integration_a47a1abab8e6444db374c5209e7bc0d6/report.json
+Browser log: same directory/browser.txt
+Database: soc_phase7_frontend_a47a1abab8e6444db374c5209e7bc0d6
+Database server: isolated cluster at 127.0.0.1:60640
+Flask central: 60641; Authentication: 60642; Network: 60643; Web: 60644
+Temporary Vite proxy: 60645
+All service targets were verified before browser tests. No .env was loaded by
+the runner or central/node service imports. All nine dashboard capabilities,
+/health database connectivity and /ready schema readiness returned success.
+All three actual node health probes returned healthy.
+
+Seeded records: 33 synthetic detections and 2 incidents, including NULL event
+UUIDs and explicit incident-to-detection references. The default 24h window
+returns 32 detections; one older record enters the 7d/all-time view. Tests check
+real filters, pagination, sorting, incident/detection details and navigation.
+Before/after deterministic row fingerprints and sequence values are identical.
+No dashboard writes occurred; all services and the temporary cluster stopped.
+No collectors, ingestion events, firewall actions or enforcement were started.
+
+APIs integrated
+---------------
+GET /api/dashboard/overview
+GET /api/dashboard/incidents
+GET /api/dashboard/incidents/{id}
+GET /api/dashboard/incidents/{id}/detections
+GET /api/dashboard/detections
+GET /api/dashboard/detections/{id}
+GET /api/dashboard/nodes
+GET /api/dashboard/analytics/severity
+GET /api/dashboard/analytics/trends
+GET /health and /ready are verified separately in isolated integration.
+No backend API contract changes or new operational endpoints were needed.
+README.txt documents exact fields, filters, sorting and pagination semantics.
+
+Screenshots and visual review
+-----------------------------
+Fixture screenshots: test-results/screenshots/ (ignored by Git).
+Command Center: command-center-{desktop,tablet,mobile,small-mobile}-populated.png
+Incidents: incidents-management-{desktop,tablet,mobile,small-mobile}.png
+Investigation: incidents-investigation-{desktop,tablet,mobile,small-mobile}.png
+Detections: detections-explorer-{desktop,tablet,mobile,small-mobile}.png
+Detection details: detections-details-{desktop,tablet,mobile,small-mobile}.png
+Nodes/AI/approvals: {desktop,tablet,mobile,small-mobile}-{nodes,ai-operations,approvals}.png
+The foundation sweep also captures each of its seven top-level routes at all
+four widths. Dedicated detail tests capture populated investigation/details.
+Manual visual review: desktop and mobile screenshots of all eight requested
+pages inspected. Layout, spacing, legends, tables, badges and narrow-screen
+stacking were reviewed. All four widths were automatically tested; tablet and
+320px screenshots were generated but not all manually inspected. No page-level
+overflow or automated accessibility violations were found. Local horizontal
+table scrolling is intentional on narrow displays. Total fixture screenshots: 48.
+Tests use synthetic intercepted fixtures for visual state/layout coverage.
+
+Real isolated-DB screenshots, not intercepted:
+integration-results/screenshots/real-isolated-nodes.png
+integration-results/screenshots/real-isolated-investigation.png
+These also contain only test records. No production data is photographed.
+
+Model integrity
+---------------
+All three saved artifact SHA-256 hashes match the previously approved values:
+Auth_Node.pkl: a5979ff86385023ace04fb856592ed377622c9d645de725ba4917d5d8ec2aa5f
+Network_Node.pkl: dde30dac253b3ee1bd89c361c4191db52cf2db8615e447b24f1ee0e5a8a0a240
+Web_Node.pkl: 580f5e156529a4788bef2d79e12e9b7a0e0af47510afdcf8797ba72f17acfc51
+No model, feature pipeline, threshold, rule, correlation, ingestion or incident
+policy file changed. No existing PostgreSQL schema/records were modified.
+
+Limitations and Git status
+--------------------------
+No fyp_soc connection or production verification was performed or needed.
+No authentication/authorization exists: local development only. Deployment
+requires a separate reviewed access-control and HTTPS implementation.
+Agent decisions, LangGraph, approvals, analyst accounts, enforcement, historical
+incident-change logs and resource telemetry remain unavailable by design.
+Accessibility verification is automated axe plus existing keyboard/dialog
+tests; a human screen-reader review and broader browser/device QA remain useful.
+
+Approved Step 5 files committed as 69d15c6 on repair/auth-phase2 (16 files).
+This new implementation remains uncommitted for review. No push or merge.
+Unrelated database/rehearse_clone.py and Phase 6C/6D notes remain untouched.
+Temporary test processes were stopped; the existing personal Vite service was
+not used, restarted or stopped. No agent backend development has begun.

@@ -1,40 +1,27 @@
-
 import { Link } from 'react-router-dom'
-import { Activity, ArrowRight, ArrowUpRight, Boxes, CalendarDays, CircleDot, Database, FileSearch, Fingerprint,
-  GitPullRequestArrow, Layers, LockKeyhole, Network, Radio, RefreshCw, ScanLine, Search, Server, Shield, ShieldCheck, Sparkles, Workflow } from 'lucide-react'
-import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Pagination, SearchInput, Select, Skeleton } from '../components/ui'
-
-
-
-function PageHeader({ eyebrow = 'Security operations', title, description, children }) {
-  return <div className="page-header"><div><div className="page-eyebrow"><span />{eyebrow}</div><h1>{title}</h1><p>{description}</p></div><div className="page-actions">{children}</div></div>
-}
-
-function FoundationNote() {
-  return <div className="foundation-note"><CircleDot size={14} /><span>Interface foundation <span className="note-dot">·</span> Stored-data views connect in Step 3. No sample security data is shown.</span></div>
-}
-
-export function NodeMonitoring() {
-  return <div className="page"><PageHeader title="Node monitoring" description="Independent detection services. A shared operational context."><Badge tone="accent">Distributed architecture</Badge></PageHeader><FoundationNote />
-    <div className="node-grid">{[[Fingerprint, 'Authentication node', 'authentication_node', 'Login activity & identity signals'], [Network, 'Network node', 'network_node', 'Traffic patterns & flow behavior'], [Shield, 'Web node', 'web_node', 'Request patterns & web behavior']].map(([Icon, title, id, desc]) => <Card key={id} className="node-card"><div className="node-card-top"><span className="node-icon"><Icon size={22} strokeWidth={1.5} /></span><Badge dot>Not checked</Badge></div>
-      <h2>{title}</h2><p className="node-description">{desc}</p><code>{id}</code><div className="node-values"><div><span>Service health</span><span>Not checked</span></div><div><span>Stored detections</span><span className="mono">—</span></div><div><span>Latest event</span><span className="mono">—</span></div></div>
-      <div className="node-footnote"><Server size={13} /> Health and stored activity connect in Step 3</div>
-    </Card>)}</div><Card title="Availability is not activity" subtitle="Two different signals, clearly separated."><div className="node-explanation"><div><Radio size={19} /><h3>Service health</h3><p>A health check tells you whether the node responds. It is an explicit, time-bounded check of the service.</p></div><div><Database size={19} /><h3>Stored event activity</h3><p>Event counts and timestamps come from saved detections. A recent event is not a heartbeat or proof of availability.</p></div><div><Boxes size={19} /><h3>Only available information</h3><p>CPU, memory, uptime, packet rates, and collector telemetry are not provided by the current backend.</p></div></div></Card>
-  </div>
-}
+import { ArrowRight, FileSearch, GitPullRequestArrow, LockKeyhole, Search, ShieldCheck, Sparkles } from 'lucide-react'
+import { Badge, Card, EmptyState } from '../components/ui'
+import { PageHeading } from '../components/IncidentControls'
+import '../styles/operations.css'
 
 export function FutureCapability({ approval = false }) {
   const Icon = approval ? GitPullRequestArrow : Sparkles
-  return <div className="page"><PageHeader eyebrow="Intelligence workspace" title={approval ? 'Human approval center' : 'Agentic AI operations'} description={approval ? 'A deliberate checkpoint for future analyst-governed actions.' : 'A dedicated workspace for future agent-assisted security operations.'}><Badge tone="warning" dot>Not implemented</Badge></PageHeader>
-    <section className="capability-panel"><div className="capability-overline"><span className="capability-line" /><span>RESERVED CAPABILITY</span><span className="capability-line" /></div><div className="capability-icon"><Icon size={32} strokeWidth={1.3} /></div>
-      <h2>{approval ? 'Human judgment. By design.' : 'Intelligence, with oversight.'}</h2><p>{approval ? 'An approval workflow will belong here when the backend supports it. There are currently no approval records, pending requests, or action endpoints.' : 'This workspace is reserved for agentic AI capabilities. The backend does not yet provide AI decisions, agent runs, or LangGraph orchestration.'}</p>
-      <Badge><LockKeyhole size={11} /> Backend capability unavailable</Badge>
-      <div className="capability-principles">{(approval ? [[ShieldCheck, 'Explicit authorization', 'No action without an approved workflow.'], [FileSearch, 'Traceable decisions', 'Only real, persisted approval records.']] : [[Workflow, 'Connected to evidence', 'Future decisions must reference real signals.'], [ShieldCheck, 'Analyst oversight', 'No autonomous response is enabled.']]).map(([ItemIcon, title, desc]) => <div key={title}><ItemIcon size={18} /><strong>{title}</strong><span>{desc}</span></div>)}</div>
-      <Link to="/command-center" className="text-link">Return to command center <ArrowRight size={14} /></Link>
-    </section>
+  const stages = approval ? [
+    ['01 · Evidence review', 'A future REQUEST_BLOCK decision must reference actual security evidence and explain the proposed scope. No requests are available today.'],
+    ['02 · Analyst authorization', 'An authenticated analyst must explicitly approve or reject the proposed action. No analyst accounts or authorization workflow exist yet.'],
+    ['03 · Controlled response', 'Only an approved request may proceed to future enforcement, with recorded outcome and audit history. Blocking is not implemented.'],
+  ] : [
+    ['MONITOR', 'Planned: retain observation context for continued monitoring. This is a future agent decision, not a current operating mode.'],
+    ['ALERT', 'Planned: surface evidence-backed findings for analyst attention. No agent alerts or reasoning are currently generated.'],
+    ['REQUEST_BLOCK', 'Planned: request analyst authorization for a proposed blocking action. Human approval is required before any future enforcement.'],
+  ]
+  return <div className="page future-workspace"><PageHeading title={approval ? 'Human approval center' : 'Agentic AI operations'} description={approval ? 'A reserved workspace for evidence-led analyst authorization.' : 'A reserved workspace for future evidence-led agent decisions.'} action={<Badge tone="warning" dot>Not implemented</Badge>} />
+    <section className="capability-panel"><div className="capability-overline"><span className="capability-line" /><span>FUTURE INTEGRATION</span><span className="capability-line" /></div><div className="capability-icon"><Icon size={25} aria-hidden="true" /></div><h2>{approval ? 'Human oversight before action.' : 'Evidence first. Decisions with oversight.'}</h2><p>{approval ? 'The approval backend is not available. This page explains the intended human-in-the-loop workflow; it contains no pending requests, analyst decisions, or enforcement history.' : 'LangGraph orchestration and agent backend APIs are not implemented. This workspace describes the planned decisions; it contains no agent runs, reasoning, action history, or operational metrics.'}</p><Badge><LockKeyhole size={11} aria-hidden="true" /> Backend capability unavailable</Badge></section>
+    <Card className="future-plan" title={approval ? 'Planned authorization workflow' : 'Planned decision vocabulary'} subtitle="Design intent only · no operational actions or API contracts are available."><div className="future-plan-grid">{stages.map(([title, text]) => <section key={title}><h3>{approval ? title : <code>{title}</code>}</h3><p>{text}</p></section>)}</div><div className="future-boundary"><ShieldCheck size={18} aria-hidden="true" /><p>REQUEST_BLOCK requires human approval before enforcement. IP blocking, firewall changes, and automated response are not enabled.</p></div></Card>
+    <Card title={approval ? 'Approval records unavailable' : 'Agent activity unavailable'}><EmptyState icon={FileSearch} title={approval ? 'No approval service is connected' : 'No agent service is connected'} description={approval ? 'This is an unavailable capability, not an empty operational queue. Approval requests will be shown only after the backend stores and exposes real records.' : 'Decisions and reasoning will appear only after the agent backend provides real, persisted results tied to security evidence.'} action={<Link className="text-link" to={approval ? '/ai-operations' : '/incidents'}>{approval ? 'View planned agent operations' : 'Explore stored incidents'}<ArrowRight size={14} /></Link>} /></Card>
   </div>
 }
 
 export function NotFound() {
-  return <div className="page"><PageHeader title="Page not found" description="This address does not belong to the current workspace." /><Card><EmptyState icon={Search} title="Let’s get you back to operations." description="Use the navigation to open an available workspace." action={<Link className="button button-primary" to="/command-center">Command center <ArrowRight size={14} /></Link>} /></Card></div>
+  return <div className="page"><PageHeading title="Page not found" description="This address does not belong to the current workspace." /><Card><EmptyState icon={Search} title="Let’s get you back to operations." description="Use the navigation to open an available workspace." action={<Link className="button button-primary" to="/command-center">Overview <ArrowRight size={14} /></Link>} /></Card></div>
 }

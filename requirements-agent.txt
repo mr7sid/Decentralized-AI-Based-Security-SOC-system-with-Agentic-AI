@@ -1,0 +1,4 @@
+# Optional agent dependencies. Install in an isolated environment; core SOC
+# dependencies and model packages are deliberately not upgraded here.
+langgraph==1.2.20
+groq==1.7.0

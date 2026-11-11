@@ -2,8 +2,9 @@ import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { installIncidentFixtures } from './incident-fixtures'
 import { installDetectionFixtures } from './detection-fixtures'
+import { installFixtures } from './command-fixtures'
 
-test.beforeEach(async ({ page }) => { await installDetectionFixtures(page) })
+test.beforeEach(async ({ page }) => { await installFixtures(page); await installDetectionFixtures(page) })
 
 test('list reads records, filters on the server, sorts, paginates and navigates back to its view', async ({ page }) => {
   await installIncidentFixtures(page)
@@ -40,8 +41,8 @@ test('list search, status, node, custom UTC dates and page size use supported qu
   await page.getByRole('combobox', { name: 'Incident status', exact: true }).selectOption('RESOLVED')
   await page.getByRole('combobox', { name: 'Contributing node' }).selectOption('web_node')
   await page.getByRole('combobox', { name: 'Time range' }).selectOption('custom')
-  await page.getByLabel('From UTC', { exact: true }).fill('2020-01-01T00:00')
-  await page.getByLabel('To UTC', { exact: true }).fill('2099-01-01T00:00')
+  await page.getByLabel('From PKT', { exact: true }).fill('2020-01-01T05:00')
+  await page.getByLabel('To PKT', { exact: true }).fill('2099-01-01T05:00')
   await page.getByRole('button', { name: 'Apply filters' }).click()
   await expect(page.getByText('1 matching record', { exact: true })).toBeVisible()
   expect(last.searchParams.get('q')).toBe('192.0.2.21')
@@ -52,7 +53,7 @@ test('list search, status, node, custom UTC dates and page size use supported qu
   await expect.poll(() => last.searchParams.get('page_size')).toBe('10')
 })
 
-test('list pending, empty, error and offline states do not retain old records', async ({ page, context }) => {
+test('list refresh avoids skeleton flashes while errors and offline still hide records', async ({ page, context }) => {
   await installIncidentFixtures(page)
   await page.goto('/incidents')
   await expect(page.getByText('31 matching records')).toBeVisible()
@@ -66,7 +67,7 @@ test('list pending, empty, error and offline states do not retain old records', 
     await route.fulfill({ status: 503, json: { error: { code: 'DATABASE_UNAVAILABLE', message: 'Stored records unavailable.' } } })
   })
   await page.getByRole('button', { name: 'Refresh incidents' }).click()
-  await expect(page.getByRole('status', { name: 'Loading data' })).toBeVisible()
+  await expect(page.getByRole('status', { name: 'Loading data' })).toHaveCount(0)
   await expect(page.getByRole('alert')).toContainText('Stored records unavailable.')
   await expect(page.locator('.incident-record-link')).toHaveCount(0)
   await page.unrouteAll({ behavior: 'wait' })
@@ -135,7 +136,7 @@ test('navigation cancels pending incident reads and no timers remain on other pa
   await page.locator('.desktop-sidebar .nav-link[href="/detections"]').click()
   await expect.poll(() => aborted).toBeGreaterThan(0)
   release()
-  await expect(page.getByRole('heading', { name: 'Detection explorer' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Detections' })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
@@ -153,13 +154,13 @@ test('incident automatic refresh is completion-based and cleaned up on navigatio
   await expect.poll(() => calls).toBe(before + 1)
   await expect(page.getByRole('button', { name: 'Refresh incidents' })).toBeEnabled()
   await page.locator('.desktop-sidebar .nav-link[href="/detections"]').click()
-  await expect(page.getByRole('heading', { name: 'Detection explorer' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Detections' })).toBeVisible()
   const stopped = calls
   await page.clock.fastForward(180000)
   expect(calls).toBe(stopped)
 })
 
-for (const [label, width, height] of [['desktop', 1440, 1100], ['tablet', 820, 1180], ['mobile', 390, 844], ['small-mobile', 320, 740]]) {
+for (const [label, width, height] of [['desktop', 1440, 1100], ['laptop', 1024, 900], ['tablet', 820, 1180], ['mobile', 390, 844], ['small-mobile', 320, 740]]) {
   test(`incidents and investigation ${label}: responsive, accessible, populated screenshots`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await installIncidentFixtures(page)

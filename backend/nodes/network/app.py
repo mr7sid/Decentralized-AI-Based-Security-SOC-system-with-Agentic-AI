@@ -1,5 +1,6 @@
 import numpy as np
 from backend.nodes.event_identity import new_event_id
+from backend.agent.ingestion_identity import accept_node_context, sign_detection
 
 from flask import (
     Flask,
@@ -188,6 +189,7 @@ def receive_network_event():
         # Reject malformed events before feature building changes destination
         # history. Valid events retain the existing conversion and ML path.
         validate_network_event(event)
+        context = accept_node_context(event, request.headers)
         event_id = new_event_id(event)
 
         # -------------------------------------------------
@@ -339,6 +341,7 @@ def receive_network_event():
         # 7. SEND TO CENTRAL SOC
         # -------------------------------------------------
 
+        sign_detection(detection, context)
         soc_result = (
             send_detection_to_soc(
                 detection
