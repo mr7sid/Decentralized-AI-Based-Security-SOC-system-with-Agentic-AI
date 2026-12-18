@@ -12,9 +12,9 @@ test('real authenticated UI reads persisted graph result, evidence and audit rec
   await signIn(page)
   await expect(page.getByRole('link', { name: 'INC-900001', exact: false })).toBeVisible()
   await page.getByRole('link', { name: 'INC-900001', exact: false }).click()
-  await expect(page.getByRole('heading', { name: 'Stored agent assessment' })).toBeVisible()
-  await expect(page.getByText('Two authorized node observations support analyst review.', { exact: true })).toBeVisible()
-  await expect(page.getByText('EXECUTION_SIMULATED', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'AI Assessment', exact:true })).toBeVisible()
+  await expect(page.getByText('Two authorized node observations support analyst review.', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('cell',{ name:'EXECUTION_SIMULATED',exact:true })).toBeVisible()
   await page.screenshot({ path: 'agent-integration-results/real-agent-investigation.png', fullPage: true })
 })
 test('real approval UI distinguishes completed simulation from an actual block', async ({ page }) => {

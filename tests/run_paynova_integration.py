@@ -62,9 +62,16 @@ def main():
     def stack(action):
         command=['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(ROOT/('start_full_soc.ps1' if action=='start' else 'stop_full_soc.ps1')),'-Profile',profile]
         if action=='start':command+=['-BasePort',str(base),'-FrontendPort',str(front),'-Schema',schema,'-ManualOnly']
-        with (directory/(action+'.txt')).open('ab') as output:
-            code=subprocess.run(command,env=env,cwd=ROOT,stdout=output,stderr=subprocess.STDOUT,timeout=150,creationflags=subprocess.CREATE_NO_WINDOW).returncode
-        if code:raise RuntimeError('Managed '+action+' failed.')
+        for attempt in range(2):
+            with (directory/(action+'.txt')).open('ab') as output:
+                code=subprocess.run(command,env=env,cwd=ROOT,stdout=output,stderr=subprocess.STDOUT,timeout=150,creationflags=subprocess.CREATE_NO_WINDOW).returncode
+            if not code:return
+            # Test-only recovery for a partial heartbeat JSON read during Windows
+            # startup. All configuration/target guards run again; no bypass.
+            if action!='start' or attempt or 'Expecting value: line 1 column 1' not in (directory/'start.txt').read_text(errors='replace'):
+                raise RuntimeError('Managed '+action+' failed.')
+            stack('stop');report['transient_startup_json_retry']=True
+        raise RuntimeError('Managed '+action+' failed.')
     def start_pay():
         nonlocal pay,paylog
         paylog=(directory/'paynova.txt').open('ab')
@@ -84,7 +91,8 @@ def main():
     def browser(phase,approval,receipt=None):
         benv=dict(env,SOC_FRONTEND_PORT=str(front),SOC_AGENT_TEST_PASSWORD=password,SOC_BLOCK_PHASE='paynova-'+phase,
             SOC_BLOCK_APPROVAL_ID=approval['id'],SOC_BLOCK_INCIDENT_ID=str(approval['incident_id']),SOC_BLOCK_JOB_ID=approval['investigation_id'],
-            SOC_PAYNOVA_PORT=str(payport),SOC_PAYNOVA_EXECUTION_ID=receipt['id'] if receipt else '')
+            SOC_PAYNOVA_PORT=str(payport),SOC_PAYNOVA_EXECUTION_ID=receipt['id'] if receipt else '',
+            SOC_RESPONSE_GUARD_IDS_JSON=json.dumps(report.get('guard_requests',{})))
         with (directory/'browser.txt').open('ab') as output:
             result=subprocess.run(['cmd.exe','/d','/c','npx.cmd','playwright','test','--config','tests/integration/paynova.playwright.config.js','--grep',phase],
                 cwd=ROOT/'frontend',env=benv,stdout=output,stderr=subprocess.STDOUT,timeout=180,creationflags=subprocess.CREATE_NO_WINDOW)
@@ -120,6 +128,8 @@ def main():
             ids=c.execute(text("SELECT id FROM incidents WHERE source_ip='127.0.0.2' ORDER BY id DESC")).scalars().all()
             assert ids and len(report['detection_nodes'])>=2
             report['incident_id']=ids[0]
+            report['incident_severity']=c.execute(text('SELECT severity FROM incidents WHERE id=:id'),{'id':ids[0]}).scalar_one()
+            assert report['incident_severity']=='CRITICAL'
         login=client.post(f'http://127.0.0.1:{base}/api/agent/session',json=dict(username='integration-analyst',password=password),headers={'X-Agent-Client':'dashboard'},timeout=10)
         assert login.status_code==200;client.headers['X-CSRF-Token']=login.json()['data']['csrf_token']
         queued=api('POST','/api/agent/investigations',dict(incident_id=ids[0],asset_id='paynova'))
@@ -146,6 +156,87 @@ def main():
             assert record['lifecycle_status']=='UNBLOCKED'
             report['unblock_result']=record['unblock_result']
             report['audit_events']=c.execute(text('SELECT event FROM agent_audit WHERE entity_id=:id ORDER BY created_at'),{'id':receipt['id']}).scalars().all()
+        # Negative controls use NEW private-schema fixtures, explicitly labelled
+        # as reuse of captured local evidence, not additional Groq investigations.
+        from copy import deepcopy
+        from datetime import timedelta
+        from sqlalchemy import select,insert,update
+        from database.models import Incident,Detection
+        from backend.agent.storage import jobs,approvals,mapping,stamp,decisions
+        from backend.agent.service import save_decision,bind
+        from backend.agent.tools import get_incident,fingerprint,evidence,prior
+        from backend.agent.decisions import policy
+        from backend.agent.config import digest
+        guard_config=dict(assets={'paynova':asset},approval_seconds=900,block_seconds=300,max_evidence_age=3600)
+        def guard_fixture(name,seconds=900):
+            with private.begin() as c:
+                original=dict(c.execute(select(Incident.__table__).where(Incident.id==report['incident_id'])).mappings().one())
+                original.pop('id');original['alert_name']='Controlled HTTP guard fixture: '+name
+                # Earlier guard cases may have added actionable evidence. Each
+                # NEW case must capture it before approval, rather than letting
+                # the next benign request legitimately reveal an omitted event.
+                original['detection_ids']=c.execute(select(Detection.id).where(Detection.source_ip=='127.0.0.2').order_by(Detection.id)).scalars().all()
+                original['last_updated']=stamp()
+                number=c.execute(insert(Incident.__table__).values(**original).returning(Incident.id)).scalar_one()
+                key=str(uuid4());snapshot=get_incident(c,number)
+                state=dict(investigation_id=key,incident_id=number,asset_id='paynova',fingerprint=fingerprint(snapshot),
+                    completed=[],controlled_guard_fixture=True,analysis=deepcopy(decision['result']['analysis']),
+                    reasoning_provider={'name':'controlled_guard_fixture_reusing_captured_assessment','model':None})
+                state.update(evidence(c,state));state.update(prior(c,state));state['policy']=policy(state,guard_config)
+                assert state['policy']['block_allowed']
+                state['action']='REQUEST_BLOCK'
+                c.execute(insert(jobs).values(id=key,incident_id=number,asset_id='paynova',fingerprint=digest(['guard',key]),
+                    status='WAITING_APPROVAL',state=state,created_at=stamp(),updated_at=stamp(),attempts=0))
+                save_decision(c,state,guard_config)
+                approval=dict(c.execute(select(approvals).where(approvals.c.investigation_id==key)).mappings().one())
+                if seconds!=900:
+                    c.execute(update(approvals).where(approvals.c.id==approval['id']).values(expires_at=stamp()+timedelta(seconds=seconds)))
+                return approval
+        report['guard_requests']={};report['guard_http']={}
+        def checked(action,proposal,expected):
+            response=client.post(f"http://127.0.0.1:{base}/api/agent/approvals/{proposal['id']}/"+action,
+                json={} if action=='execute' else {'reason':'Controlled HTTP safety regression.'},timeout=20)
+            assert response.status_code==expected,(action,response.status_code)
+            return response
+        rejected=guard_fixture('rejected')
+        checked('reject',rejected,200);checked('execute',rejected,409)
+        report['guard_requests']['rejected']=rejected['id'];report['guard_http']['rejected_execute']=409
+        expired=guard_fixture('expired pending',-1)
+        checked('approve',expired,409)
+        expiring=guard_fixture('approved expiry')
+        checked('approve',expiring,200)
+        with private.begin() as c:c.execute(update(approvals).where(approvals.c.id==expiring['id']).values(expires_at=stamp()+timedelta(seconds=2)))
+        time.sleep(2.2);checked('execute',expiring,409)
+        report['guard_requests']['expired']=expiring['id'];report['guard_http'].update(expired_approve=409,expired_execute=409)
+        stale=guard_fixture('changed actionable evidence')
+        checked('approve',stale,200)
+        with private.begin() as c:
+            observation=dict(c.execute(select(Detection.__table__).where(Detection.prediction==1).order_by(Detection.id).limit(1)).mappings().one())
+            observation.pop('id');observation.update(event_id=str(uuid4()),canonical_payload=None,ingestion_result=None,timestamp=stamp())
+            added=c.execute(insert(Detection.__table__).values(**observation).returning(Detection.id)).scalar_one()
+            bind(c,'paynova',[added],'controlled-http-guard-fixture',guard_config)
+            current=get_incident(c,stale['incident_id'])
+            c.execute(update(Incident.__table__).where(Incident.id==stale['incident_id']).values(detection_ids=current['detection_ids']+[added]))
+        checked('execute',stale,409)
+        report['guard_requests']['stale']=stale['id'];report['guard_http']['stale_execute']=409
+        failed=guard_fixture('unavailable application')
+        checked('approve',failed,200)
+        stop_pay()
+        try:
+            outcome=checked('execute',failed,502).json()['data']
+            assert outcome['status']=='FAILED' and outcome['detail']['enforced'] is False
+            report['guard_http']['unavailable_application_execute']=502
+            report['guard_failure_receipt']=outcome['id']
+        finally:start_pay()
+        current=api('GET','/api/agent/response-requests/'+failed['id'])
+        assert current['enforcement']['status']=='NOT_BLOCKED' and current['enforcement']['enforced'] is False
+        report['guard_requests']['failure']=failed['id']
+        with urllib3.PoolManager(source_address=('127.0.0.2',0),retries=False,timeout=10) as attacker:
+            report['after_failed_enforcement_http']=attacker.request('GET',f'http://127.0.0.1:{payport}/login').status
+        assert report['after_failed_enforcement_http']==200
+        report['guard_failure_freshness']=api('GET','/api/agent/response-requests/'+failed['id'])['freshness']
+        assert report['guard_failure_freshness']['evidence_matches']
+        browser('guards',approval,receipt)
         report['passed']=True
     except Exception as error:
         import traceback

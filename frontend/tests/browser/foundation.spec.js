@@ -25,7 +25,7 @@ test('generated HTML reports never reload the running dashboard', async ({ page 
 const routes = [
   ['/command-center', 'Overview'], ['/incidents', 'Incidents'],
   ['/detections', 'Detections'],
-  ['/nodes', 'Node Monitoring'], ['/ai-operations', 'AI Investigations'], ['/approvals', 'Human Approvals'],
+  ['/nodes', 'Node Monitoring'], ['/ai-operations', 'AI Investigations'], ['/approvals', 'Response Requests'],
 ]
 
 test('desktop navigation, sidebar collapse, deep links, and dashboard-only requests', async ({ page }) => {

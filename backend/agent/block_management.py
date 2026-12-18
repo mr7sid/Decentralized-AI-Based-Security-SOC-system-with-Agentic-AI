@@ -44,6 +44,9 @@ def present(row):
     r.update(applied_by=detail.get('applied_by'),applied_at=detail.get('applied_at'),
         unblocked_by=detail.get('unblocked_by'),unblocked_at=detail.get('unblocked_at'),unblock_reason=detail.get('unblock_reason'),
         last_unblock_attempt=(detail.get('unblock_attempts') or [None])[-1])
+    r['verification']=detail.get('verification')
+    r['unblock_result']=detail.get('unblock_result')
+    r['execution_detail']=detail
     r['legacy_notice']=('Original adapter or lifecycle outcome was not recorded. No enforcement action is inferred.'
         if r['adapter']=='unknown' or r['status'] in {'UNKNOWN','SUPERSEDED'} else None)
     return r

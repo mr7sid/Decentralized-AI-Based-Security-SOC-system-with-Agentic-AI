@@ -141,8 +141,10 @@ def detail(job_id):
         row=authorized_row(c,jobs,job_id)
         decision=mapping(c,select(decisions).where(decisions.c.investigation_id==row['id']))
         approval=mapping(c,select(approvals).where(approvals.c.investigation_id==row['id']))
+        from backend.agent.response_views import enforcement
+        current_enforcement=enforcement(c,row['asset_id'],row['state'].get('incident',{}).get('source_ip'))
         events=[serial(r) for r in c.execute(select(audit).where(audit.c.asset_id==row['asset_id'],audit.c.entity_id.in_([row['id']]+([approval['id']] if approval else []))).order_by(audit.c.created_at,audit.c.id).limit(100)).mappings()]
-    return output(dict(investigation=serial(row),decision=serial(decision) if decision else None,approval=serial(approval) if approval else None,audit=events))
+    return output(dict(investigation=serial(row),decision=serial(decision) if decision else None,approval=serial(approval) if approval else None,audit=events,enforcement=current_enforcement))
 
 @bp.post('/investigations/<job_id>/retry')
 @require('investigator')
@@ -244,3 +246,6 @@ def register(app):
 from backend.agent import block_routes
 from backend.agent.paynova import register_routes as register_paynova_routes
 register_paynova_routes(bp)
+
+from backend.agent.response_views import register as register_response_views
+register_response_views(bp)

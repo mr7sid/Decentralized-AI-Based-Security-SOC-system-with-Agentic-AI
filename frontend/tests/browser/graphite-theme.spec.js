@@ -26,8 +26,10 @@ for (const width of [1440, 390]) test(`graphite color-only verification at ${wid
     await page.evaluate(() => document.fonts.ready)
     if (name === 'approvals') {
       await page.getByRole('button', { name: /00000000.*INC-6/ }).click()
+      await page.getByRole('button', { name:'Review and Approve',exact:true }).click()
       await expect(page.getByLabel('Analyst reason')).toBeVisible()
     }
+    if (name === 'approvals') await page.getByRole('button', { name:'Cancel',exact:true }).click()
     const geometry = await page.locator('.sidebar, main, main h1, main .panel, main .button, main .metric, main table, main th, main td, .sidebar-health').evaluateAll(elements => elements.map(el => {
       const box = el.getBoundingClientRect(), style = getComputedStyle(el)
       return { tag: el.tagName, className: el.className, x: box.x, y: box.y, width: box.width, height: box.height, font: style.font, padding: style.padding, gap: style.gap }

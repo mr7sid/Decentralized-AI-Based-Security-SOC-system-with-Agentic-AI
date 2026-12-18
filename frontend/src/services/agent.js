@@ -10,7 +10,7 @@ async function request(path, { method = 'GET', body, csrf, signal } = {}) {
       headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(method !== 'GET' ? { 'X-Agent-Client': 'dashboard' } : {}), ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}) })
     const result = await response.json().catch(() => null)
-    if (!response.ok) throw new ApiError(result?.error?.message || 'Agent service unavailable.', { status: response.status, code: result?.error?.code || 'AGENT_ERROR' })
+    if (!response.ok) { const error = new ApiError(result?.error?.message || 'Agent service unavailable.', { status: response.status, code: result?.error?.code || 'AGENT_ERROR' }); error.result = result; throw error }
     if (!result || !result.data || typeof result.data !== 'object') throw new ApiError('Incomplete agent response.', { code: 'INVALID_RESPONSE' })
     return result
   } catch (error) {
@@ -20,6 +20,10 @@ async function request(path, { method = 'GET', body, csrf, signal } = {}) {
 }
 const uuid = value => { if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) throw new ApiError('Invalid investigation identifier.'); return value }
 export const agent = {
+  responses: (params, signal) => request(`/response-requests?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== ''))}`, { signal }),
+  response: (id, signal) => request(`/response-requests/${uuid(id)}`, { signal }),
+  responseSummary: (asset, signal) => request(`/response-requests/summary${asset ? `?asset_id=${encodeURIComponent(asset)}` : ''}`, { signal }),
+  investigationAudit: (id, params, signal) => request(`/investigations/${uuid(id)}/audit?${new URLSearchParams(params)}`, { signal }),
   status: signal => request('/status', { signal }),
   session: signal => request('/session', { signal }),
   login: (body, signal) => request('/session', { method: 'POST', body, signal }),

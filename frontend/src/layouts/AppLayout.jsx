@@ -22,8 +22,8 @@ export const navigation = [
   ] },
   { label: 'AI & response', items: [
     { to: '/ai-operations', label: 'AI Investigations', context: 'AI Investigations', icon: Sparkles },
-    { to: '/approvals', label: 'Human Approvals', context: 'Human Approvals', icon: GitPullRequestArrow },
-    { to: '/blocks', label: 'IP Block Management', context: 'IP Block Management', icon: Shield },
+    { to: '/approvals', label: 'Response Requests', context: 'Response Requests', icon: GitPullRequestArrow },
+    { to: '/blocks', label: 'Blocked IPs', context: 'Blocked IPs', icon: Shield },
   ] },
   { label: 'System', items: [{ to: '/approvals?records=audit', label: 'Audit History', context: 'Audit History', icon: ScanLine }] },
 ]

@@ -45,3 +45,20 @@ test('block lifecycle client uses scoped fixed paths and preserves confirmation 
     assert.throws(() => agent.unblock('unsafe', {}, 'csrf'))
   } finally { globalThis.fetch = previous }
 })
+
+test('response views use fixed scoped GETs and keep failed enforcement receipt details', async () => {
+  const previous = globalThis.fetch, calls = [], id = '00000000-0000-4000-8000-000000000001'
+  globalThis.fetch = async (url,options) => { calls.push([url,options]); return Response.json({ data:{ ok:true },meta:{} }) }
+  try {
+    await agent.responses({ status:'APPROVED',asset_id:'paynova',page:2 })
+    await agent.response(id)
+    await agent.responseSummary('paynova')
+    await agent.investigationAudit(id,{ page:2,page_size:25 })
+    assert.ok(calls.every(([url,options]) => url.startsWith('/api/agent/') && options.method === 'GET'))
+    assert.match(calls[0][0],/status=APPROVED/)
+    assert.throws(() => agent.response('../unsafe'))
+    const data = { id,status:'FAILED',detail:{ enforced:false,error:'CONTROLLED_VERIFICATION_FAILURE' } }
+    globalThis.fetch = async () => Response.json({ data,meta:{} },{ status:502 })
+    await assert.rejects(agent.decide(id,'execute','','csrf'),error => error.status === 502 && error.result.data.detail.enforced === false && error.result.data.id === id)
+  } finally { globalThis.fetch = previous }
+})

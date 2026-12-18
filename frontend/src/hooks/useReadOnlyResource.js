@@ -9,6 +9,13 @@ export default function useReadOnlyResource(loader, key, { enabled = true, inter
   // A committed mutation must invalidate an in-flight pre-mutation snapshot.
   // Effect cleanup aborts that read before the replacement read starts.
   const invalidate = useCallback(() => setRevision(value => value + 1), [])
+  // Only use confirmed mutation responses here. Invalidate cancels earlier reads,
+  // so a pre-mutation poll cannot restore the old record after this commit.
+  const commit = useCallback(update => {
+    setResult(previous => previous.key === key && previous.status === 'ready'
+      ? { ...previous, data: update(previous.data) } : previous)
+    setRevision(value => value + 1)
+  }, [key])
   useEffect(() => {
     if (!enabled) return
     let active = true, timer, pending
@@ -60,5 +67,5 @@ export default function useReadOnlyResource(loader, key, { enabled = true, inter
   }, [loader, key, enabled, revision, interval])
   const current = !enabled ? { status: 'idle', data: null, error: null }
     : result.key !== key ? { status: 'loading', data: null, error: null } : result
-  return { ...current, loading: current.status === 'loading', refresh, invalidate }
+  return { ...current, loading: current.status === 'loading', refresh, invalidate, commit }
 }

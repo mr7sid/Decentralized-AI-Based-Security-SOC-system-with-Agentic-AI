@@ -39,6 +39,7 @@ for (const width of widths) test(`visual comparison ${stage} at ${width}px`, asy
     await page.screenshot({ path: `block-integration-results/final-redesign/${stage}/${name}-${width}.png`, fullPage: true })
     if (stage === 'after' && name === 'approvals') {
       await page.getByRole('button', { name: /00000000.*INC-6/ }).click()
+      await page.getByRole('button', { name:'Review and Approve',exact:true }).click()
       await expect(page.getByLabel('Analyst reason')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Approve Request' })).toBeDisabled()
       await page.screenshot({ path: `block-integration-results/final-redesign/after/approval-selected-${width}.png`, fullPage: true })

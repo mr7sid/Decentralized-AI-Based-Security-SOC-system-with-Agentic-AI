@@ -272,6 +272,132 @@ class AgentPostgresTests(unittest.TestCase):
         with transaction(self.engine,readonly=True) as c:
             self.assertEqual(c.execute(select(approvals.c.fingerprint).where(approvals.c.id==row['id'])).scalar_one(),old)
 
+    def test_response_views_preserve_approval_after_filter_change_and_are_read_only(self):
+        job,row=self.investigate('demo'); headers=self.sign_in()
+        base='/api/agent/response-requests'
+        pending=self.client.get(base+'?status=PENDING').json
+        self.assertEqual(pending['meta']['pagination']['total_items'],1)
+        first=self.client.post(f"/api/agent/approvals/{row['id']}/approve",json={'reason':'Reviewed.'},headers=headers)
+        self.assertEqual(first.status_code,200,first.json)
+        repeated=self.client.post(f"/api/agent/approvals/{row['id']}/approve",json={'reason':'Reviewed.'},headers=headers)
+        self.assertEqual(repeated.status_code,200,repeated.json)
+        self.assertEqual(self.client.get(base+'?status=PENDING').json['meta']['pagination']['total_items'],0)
+        detail=self.client.get(base+'/'+row['id'])
+        self.assertEqual(detail.status_code,200,detail.json)
+        self.assertEqual(detail.json['data']['status'],'APPROVED')
+        self.assertEqual(detail.json['data']['enforcement']['status'],'NOT_BLOCKED')
+        self.assertTrue(detail.json['data']['freshness']['evidence_matches'])
+        self.assertEqual(detail.json['data']['policy_action'],'REQUEST_BLOCK')
+        with transaction(self.engine,readonly=True) as c:
+            before={table.name:c.execute(select(table)).mappings().all() for table in [approvals,executions,blocks,audit,decisions,jobs]}
+        for path in [base,base+'/summary',base+'/'+row['id'],f"/api/agent/investigations/{job['id']}",f"/api/agent/investigations/{job['id']}/audit?page_size=1"]:
+            self.assertEqual(self.client.get(path).status_code,200,path)
+        with transaction(self.engine,readonly=True) as c:
+            after={table.name:c.execute(select(table)).mappings().all() for table in [approvals,executions,blocks,audit,decisions,jobs]}
+        self.assertEqual(before,after)
+        counts=self.client.get(base+'/summary').json['data']
+        self.assertEqual(counts['approved_ready'],1);self.assertEqual(counts['blocked'],0)
+        with transaction(self.engine,readonly=True) as c:
+            self.assertEqual(c.execute(select(func.count()).select_from(audit).where(audit.c.event=='APPROVED')).scalar_one(),1)
+
+    def test_concurrent_approvals_create_one_analyst_decision(self):
+        job,row=self.investigate('demo')
+        def approve_once(_):
+            with transaction(self.engine) as c:return decide(c,row['id'],True,'analyst','Reviewed.',self.config)['id']
+        with ThreadPoolExecutor(max_workers=2) as pool: results=list(pool.map(approve_once,range(2)))
+        self.assertEqual(results,[row['id'],row['id']])
+        with transaction(self.engine,readonly=True) as c:
+            self.assertEqual(c.execute(select(func.count()).select_from(audit).where(audit.c.event=='APPROVED')).scalar_one(),1)
+
+    def test_response_enforcement_view_tracks_apply_and_unblock_without_changing_approval(self):
+        job,row=self.investigate('demo');self.sign_in()
+        with transaction(self.engine) as c:decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+        with transaction(self.engine) as c:receipt=execute(c,row['id'],'analyst',self.config)
+        url='/api/agent/response-requests/'+row['id']
+        applied=self.client.get(url).json['data']
+        self.assertEqual(applied['status'],'EXECUTED');self.assertTrue(applied['enforcement']['enforced'])
+        self.assertEqual(self.client.get('/api/agent/response-requests/summary').json['data']['blocked'],1)
+        from backend.agent.block_lifecycle import unblock
+        with transaction(self.engine) as c:unblock(c,receipt['id'],'analyst','Controlled removal.')
+        removed=self.client.get(url).json['data']
+        self.assertEqual(removed['status'],'EXECUTED');self.assertEqual(removed['enforcement']['status'],'UNBLOCKED')
+        self.assertFalse(removed['enforcement']['enforced'])
+        self.assertEqual(self.client.get('/api/agent/response-requests/summary').json['data']['blocked'],0)
+
+    def test_failed_execution_summary_does_not_claim_block_and_preserves_receipt(self):
+        job,row=self.investigate('demo');self.sign_in()
+        with transaction(self.engine) as c:decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+        with patch('backend.agent.adapters.ApplicationBlocklistAdapter.verify',return_value=False):
+            with transaction(self.engine) as c:execute(c,row['id'],'analyst',self.config)
+        detail=self.client.get('/api/agent/response-requests/'+row['id']).json['data']
+        self.assertEqual(detail['execution']['status'],'FAILED');self.assertFalse(detail['enforcement']['enforced'])
+        self.assertEqual(detail['status'],'APPROVED')
+        summary=self.client.get('/api/agent/response-requests/summary').json['data']
+        self.assertEqual(summary['failed'],1);self.assertEqual(summary['blocked'],0)
+
+    def test_response_views_auth_filters_errors_and_pagination(self):
+        job,row=self.investigate('demo');base='/api/agent/response-requests'
+        self.assertEqual(self.client.get(base).status_code,401)
+        self.sign_in('reader')
+        self.assertEqual(self.client.get(base+'/'+row['id']).status_code,404)
+        self.assertEqual(self.client.get(base+'?asset_id=demo').status_code,403)
+        self.assertEqual(self.client.get(base+'/summary?asset_id=demo').status_code,403)
+        self.sign_in()
+        for path in ['?page_size=101','?page=0','?status=BOGUS','?status=PENDING&status=APPROVED','?q=unsupported']:
+            self.assertEqual(self.client.get(base+path).status_code,400,path)
+        self.assertEqual(self.client.get(base+'/bad-id').status_code,400)
+        self.assertEqual(self.client.get(base+'/'+str(uuid4())).status_code,404)
+        self.assertEqual(self.client.get(base+'?page=2&page_size=1').json['data']['items'],[])
+        self.assertEqual(self.client.get(base+'/summary?unknown=1').status_code,400)
+        with patch('backend.agent.response_views.enforcement',side_effect=RuntimeError('controlled read failure')):
+            self.assertEqual(self.client.get(base+'/'+row['id']).status_code,503)
+
+    def test_investigation_audit_retains_more_than_first_hundred_events(self):
+        job,row=self.investigate('demo');self.sign_in()
+        with transaction(self.engine) as c:
+            c.execute(insert(audit),[dict(id=str(uuid4()),asset_id='demo',entity_id=job['id'],actor='fixture',event='CONTROLLED_AUDIT',detail={'index':i},created_at=stamp()) for i in range(105)])
+        base=f"/api/agent/investigations/{job['id']}/audit"
+        first=self.client.get(base+'?page_size=100').json
+        second=self.client.get(base+'?page_size=100&page=2').json
+        self.assertGreater(first['meta']['pagination']['total_items'],100)
+        self.assertEqual(len(first['data']['items'])+len(second['data']['items']),first['meta']['pagination']['total_items'])
+        self.assertEqual(len({r['id'] for r in first['data']['items']+second['data']['items']}),first['meta']['pagination']['total_items'])
+        self.assertEqual(self.client.get(base+'?page_size=101').status_code,400)
+        upper=self.client.get(base.replace(job['id'],job['id'].upper())+'?page_size=100').json
+        self.assertEqual(upper['meta']['pagination']['total_items'],first['meta']['pagination']['total_items'])
+
+    def test_expired_approval_cannot_be_approved_or_executed_via_api(self):
+        job,row=self.investigate('demo');headers=self.sign_in()
+        with transaction(self.engine) as c:c.execute(update(approvals).where(approvals.c.id==row['id']).values(expires_at=stamp()-timedelta(seconds=1)))
+        url=f"/api/agent/approvals/{row['id']}"
+        self.assertEqual(self.client.post(url+'/approve',json={'reason':'Reviewed.'},headers=headers).status_code,409)
+        with transaction(self.engine) as c:c.execute(update(approvals).where(approvals.c.id==row['id']).values(status='APPROVED'))
+        self.assertEqual(self.client.post(url+'/execute',json={},headers=headers).status_code,409)
+        with transaction(self.engine,readonly=True) as c:self.assertEqual(c.execute(select(func.count()).select_from(executions)).scalar_one(),0)
+
+    def test_compensated_failed_block_is_not_reported_as_successful_unblock(self):
+        job,row=self.investigate('demo');self.sign_in()
+        with transaction(self.engine) as c:decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+        with patch('backend.agent.adapters.ApplicationBlocklistAdapter.verify',return_value=False):
+            with transaction(self.engine) as c:execute(c,row['id'],'analyst',self.config)
+        # Match the durable state after a failed PayNova HTTP verification.
+        with transaction(self.engine) as c:c.execute(insert(blocks).values(id=str(uuid4()),asset_id='demo',target_ip='8.8.8.8',approval_id=row['id'],status='UNBLOCKED',expires_at=stamp()+timedelta(seconds=300),updated_at=stamp()))
+        data=self.client.get('/api/agent/response-requests/'+row['id']).json['data']
+        self.assertEqual(data['execution']['status'],'FAILED')
+        self.assertEqual(data['enforcement']['status'],'NOT_BLOCKED')
+        self.assertFalse(data['enforcement']['enforced'])
+
+    def test_response_expiry_filters_match_counts_before_worker_materializes_expiry(self):
+        job,row=self.investigate('demo');self.sign_in()
+        with transaction(self.engine) as c:c.execute(update(approvals).where(approvals.c.id==row['id']).values(expires_at=stamp()-timedelta(seconds=1)))
+        expired=self.client.get('/api/agent/response-requests?status=EXPIRED').json
+        self.assertEqual(expired['meta']['pagination']['total_items'],1)
+        self.assertEqual(expired['data']['items'][0]['status'],'PENDING')
+        self.assertEqual(expired['data']['items'][0]['effective_status'],'EXPIRED')
+        self.assertEqual(self.client.get('/api/agent/response-requests?status=PENDING').json['meta']['pagination']['total_items'],0)
+        self.assertEqual(self.client.get('/api/agent/response-requests/summary').json['data']['expired'],1)
+        with transaction(self.engine,readonly=True) as c:self.assertEqual(c.execute(select(approvals.c.status)).scalar_one(),'PENDING')
+
     def test_failed_application_enforcement_rolls_back_block_but_records_failure(self):
         job,row=self.investigate('demo')
         with transaction(self.engine) as c: decide(c,row['id'],True,'analyst','Reviewed.',self.config)
