@@ -4,7 +4,7 @@ from sqlalchemy import select,insert,update,text
 from backend.agent.storage import approvals,decisions,jobs,executions,blocks,mapping,stamp
 from backend.agent.service import uid,log
 from backend.agent.config import asset_for,digest
-from backend.agent.tools import get_incident,fingerprint,evidence,prior
+from backend.agent.tools import get_incident,fingerprint,evidence,prior,approval_fingerprint
 from backend.agent.decisions import policy
 from backend.agent.adapters import configured_adapter
 
@@ -15,10 +15,20 @@ def locked(c,approval_id):
     return row
 def valid(c,row,config):
     if row['expires_at']<=stamp(): raise Conflict('Approval is expired.')
+    # Match ingestion's source lock so evidence cannot change during validation
+    # and adapter state writes. The target/approval locks still provide idempotency.
+    key=int.from_bytes(hashlib.sha256(row['target_ip'].encode()).digest()[:8],'big',signed=True)
+    c.execute(text('SELECT pg_advisory_xact_lock(:k)'),{'k':key})
     incident=get_incident(c,row['incident_id']); asset=asset_for(config,row['asset_id'])
-    if fingerprint(incident)!=row['fingerprint'] or digest(asset)!=row['asset_digest']: raise Conflict('Approval is stale; reinvestigate the current evidence.')
+    if digest(asset)!=row['asset_digest']: raise Conflict('Approval is stale: asset authorization changed; reinvestigate the current evidence.')
+    if approval_fingerprint(c,incident,row['asset_id'])!=row['fingerprint']:
+        raise Conflict('Approval is stale: security evidence changed; reinvestigate the current evidence.')
     job=mapping(c,select(jobs).where(jobs.c.id==row['investigation_id']))
-    state=dict(job['state']); state.update(evidence(c,state)); state.update(prior(c,state))
+    state=dict(job['state'])
+    # Only after the authorization hash matches, evaluate current evidence and
+    # mutable enforcement state; the historical checkpoint remains untouched.
+    state['fingerprint']=fingerprint(incident)
+    state.update(evidence(c,state)); state.update(prior(c,state))
     if not policy(state,config)['block_allowed']: raise Conflict('Current deterministic policy does not permit this proposal.')
 
 def decide(c,approval_id,approve,actor,reason,config):

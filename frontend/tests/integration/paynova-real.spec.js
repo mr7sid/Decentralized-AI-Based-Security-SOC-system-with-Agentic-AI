@@ -19,12 +19,14 @@ async function login(page, user = 'integration-analyst') {
 
 test('apply actual PayNova block after real Groq investigation', async ({ page }) => {
   test.setTimeout(120000)
-  // The runner verified this client's 200 before the investigation. Another
-  // request here would legitimately change the incident and stale its approval.
+  // A harmless access check after investigation must not invalidate security authorization.
   await page.setViewportSize({ width: 1440, height: 1100 }); await login(page)
   await page.goto(`/ai-operations/${process.env.SOC_BLOCK_JOB_ID}`)
   await expect(page.getByText('Recommended REQUEST_BLOCK', { exact: true })).toBeVisible()
   await expect(page.getByText('Policy result REQUEST_BLOCK', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Reinvestigate current evidence', exact: true }).click()
+  await expect(page.getByLabel('Investigation asset', { exact: true })).toHaveValue('paynova')
+  await expect(page.getByLabel('Stored incident ID', { exact: true })).toHaveValue(process.env.SOC_BLOCK_INCIDENT_ID)
   await page.goto('/approvals')
   const prefix = new RegExp(process.env.SOC_BLOCK_APPROVAL_ID.slice(0, 8))
   await page.getByRole('button', { name: prefix }).click()
@@ -32,6 +34,7 @@ test('apply actual PayNova block after real Groq investigation', async ({ page }
   await page.getByRole('button', { name: 'Approve Request' }).click()
   await page.getByRole('combobox', { name: 'Response status', exact: true }).selectOption('APPROVED')
   await page.getByRole('button', { name: prefix }).click()
+  expect(await access()).toBe(200)
   await page.getByLabel('I confirm this approved target and asset scope.').check()
   await page.getByRole('button', { name: 'Execute Approved Block' }).click()
   await expect(page.getByText('No matching response records', { exact: true })).toBeVisible()

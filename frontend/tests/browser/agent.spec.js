@@ -111,3 +111,28 @@ for (const [label, width, height] of [['desktop', 1440, 1100], ['laptop', 1024, 
     }
   })
 }
+
+// Multiple authorized assets must never silently choose the first environment.
+test('incident investigation resolves scope instead of defaulting to local-soc', async ({ page }) => {
+  const fixture = await installAgentFixtures(page)
+  await page.route('**/api/agent/session', route => route.fulfill({ json: { data: {
+    authenticated: true, username: 'fixture-analyst', roles: ['admin'], csrf_token: 'fixture-csrf',
+    assets: [{ id: 'local-soc', adapter: 'simulation', authorized: true }, { id: 'paynova', adapter: 'paynova', authorized: true }],
+  }, meta: {} } }))
+  await page.goto('/ai-operations?incident_id=6')
+  await expect(page.getByLabel('Investigation asset', { exact: true })).toHaveValue('')
+  await page.getByRole('button', { name: 'Queue investigation', exact: true }).click()
+  await expect.poll(() => fixture.requests.filter(item => item.path === '/investigations' && item.method === 'POST').length).toBe(1)
+  expect(fixture.requests.find(item => item.path === '/investigations' && item.method === 'POST').body).toEqual({ incident_id: 6 })
+  await page.goto('/ai-operations?incident_id=6&asset_id=paynova')
+  await expect(page.getByLabel('Investigation asset', { exact: true })).toHaveValue('paynova')
+  await page.getByRole('button', { name: 'Queue investigation', exact: true }).click()
+  await expect.poll(() => fixture.requests.filter(item => item.path === '/investigations' && item.method === 'POST').length).toBe(2)
+  expect(fixture.requests.filter(item => item.path === '/investigations' && item.method === 'POST')[1].body).toEqual({ incident_id: 6, asset_id: 'paynova' })
+})
+
+test('manual reinvestigation link retains the recorded asset and incident', async ({ page }) => {
+  await installAgentFixtures(page)
+  await page.goto(`/ai-operations/${jobId}`)
+  await expect(page.getByRole('link', { name: 'Reinvestigate current evidence', exact: true })).toHaveAttribute('href', '/ai-operations?incident_id=6&asset_id=simulation-site')
+})

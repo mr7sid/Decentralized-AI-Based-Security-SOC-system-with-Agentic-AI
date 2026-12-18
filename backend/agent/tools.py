@@ -6,6 +6,7 @@ from backend.agent.storage import bindings, jobs, approvals, blocks, mapping, st
 from backend.agent.config import digest
 
 D,I=Detection.__table__,Incident.__table__
+APPROVAL_FINGERPRINT_VERSION='security-approval-v2'
 def serial(row):
     def value(item):
         if isinstance(item,datetime):
@@ -23,6 +24,38 @@ def fingerprint(incident):
     for key in ['detection_ids','nodes_involved','triggered_rules','attack_types']:
         if isinstance(values[key],list): values[key]=sorted(values[key],key=str)
     return digest(values)
+def approval_fingerprint(c,incident,asset_id,rows=None):
+    """Versioned authorization evidence, separate from mutable workflow snapshots.
+
+    Use the existing policy's meaningful-evidence predicate. Harmless linked
+    observations and display/processing timestamps are not block authorization.
+    Detection contents, IDs, event timestamps and asset bindings ARE covered.
+    """
+    ids=incident.get('detection_ids') or []
+    if not isinstance(ids,list) or len(ids)>10000 or any(type(x) is not int or x<=0 for x in ids):
+        raise ValueError('Invalid or oversized incident evidence references.')
+    if rows is None:
+        rows=c.execute(select(*[col for col in D.c if col.name not in {'canonical_payload','ingestion_result'}])
+            .where(D.c.id.in_(ids)).order_by(D.c.id)).mappings().all()
+    scoped=set(c.execute(select(bindings.c.detection_id).where(bindings.c.asset_id==asset_id,bindings.c.detection_id.in_(ids))).scalars())
+    security=[]
+    for row in rows:
+        if not (row['prediction']==1 or row['risk_score']>=10 or row['triggered_rules']):
+            continue
+        value=serial(row)
+        value.pop('canonical_payload',None);value.pop('ingestion_result',None)
+        when=datetime.fromisoformat(value['timestamp'].replace('Z','+00:00'))
+        value['timestamp']=(when.replace(tzinfo=timezone.utc) if when.tzinfo is None else when.astimezone(timezone.utc)).isoformat()
+        value['triggered_rules']=sorted(set(value['triggered_rules']))
+        value['asset_bound']=value['id'] in scoped
+        security.append(value)
+    assessment={k:incident.get(k) for k in ('id','source_ip','severity','correlation_risk_score','status','verdict',
+        'nodes_involved','triggered_rules','multi_stage_attack','attack_types')}
+    for key in ('nodes_involved','triggered_rules','attack_types'):
+        assessment[key]=sorted(set(assessment[key] or []))
+    return digest(dict(version=APPROVAL_FINGERPRINT_VERSION,asset_id=asset_id,incident=assessment,
+        evidence=sorted(security,key=lambda r:r['id']),missing_ids=sorted(set(ids)-{r['id'] for r in rows})))
+
 def get_incident(c,incident_id):
     row=mapping(c,select(I).where(I.c.id==incident_id))
     if not row: raise LookupError('Incident not found.')

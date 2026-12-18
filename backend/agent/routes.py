@@ -90,8 +90,18 @@ def attest(asset_id):
 @bp.post('/investigations')
 @require('investigator')
 def start():
-    payload=body({'incident_id','asset_id'}); asset=payload.get('asset_id'); authorize_asset(asset)
-    with transaction(agent_engine()) as c: row=enqueue(c,integer(payload.get('incident_id')),asset,identity()[0],config())
+    payload=body({'incident_id','asset_id'}); asset=payload.get('asset_id')
+    number=integer(payload.get('incident_id'))
+    with transaction(agent_engine()) as c:
+        if asset is None:
+            incident=get_incident(c,number)
+            candidates=c.execute(select(bindings.c.asset_id).where(bindings.c.detection_id.in_(incident.get('detection_ids') or []),
+                bindings.c.asset_id.in_(identity()[1]['assets'])).distinct().limit(21)).scalars().all()
+            candidates=[key for key in candidates if config()['assets'].get(key,{}).get('authorized') is True]
+            if len(candidates)!=1: raise AgentError('Select an explicit asset: incident evidence has no unique authorized asset scope.')
+            asset=candidates[0]
+        authorize_asset(asset)
+        row=enqueue(c,number,asset,identity()[0],config())
     return output(serial(row),202)
 
 @bp.get('/<kind>')

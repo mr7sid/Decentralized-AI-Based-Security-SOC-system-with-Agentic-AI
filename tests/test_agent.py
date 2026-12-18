@@ -161,6 +161,117 @@ class AgentPostgresTests(unittest.TestCase):
         with transaction(self.engine) as c: c.execute(update(Incident.__table__).where(Incident.id==self.incident_id).values(correlation_risk_score=90))
         with self.assertRaises(Conflict):
             with transaction(self.engine) as c: decide(c,row['id'],True,'analyst','Review.',self.config)
+    def test_benign_linked_observation_does_not_stale_approved_security_evidence(self):
+        job,row=self.investigate('demo')
+        with transaction(self.engine) as c: decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+        with transaction(self.engine) as c:
+            number=c.execute(insert(Detection.__table__).values(node='web_node',source_ip='8.8.8.8',prediction=0,
+                attack_type='benign_web_traffic',ml_confidence=.000006,risk_score=.0006,triggered_rules=[],timestamp=stamp()).returning(Detection.id)).scalar_one()
+            bind(c,'demo',[number],'fixture',self.config)
+            c.execute(update(Incident.__table__).where(Incident.id==self.incident_id).values(detection_ids=self.ids+[number],last_updated=stamp()))
+        with transaction(self.engine) as c: result=execute(c,row['id'],'analyst',self.config)
+        self.assertEqual(result['status'],'EXECUTED')
+        with transaction(self.engine) as c: duplicate=execute(c,row['id'],'analyst',self.config)
+        self.assertEqual(result['id'],duplicate['id'])
+
+    def test_reordered_evidence_and_incident_bookkeeping_allow_execution(self):
+        job,row=self.investigate('demo')
+        with transaction(self.engine) as c:
+            decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+            c.execute(update(Incident.__table__).where(Incident.id==self.incident_id).values(
+                detection_ids=list(reversed(self.ids)),nodes_involved=list(reversed([r.node for r in self.rows])),
+                description='Refreshed display summary',alert_time=stamp(),last_updated=stamp()))
+        with transaction(self.engine) as c: result=execute(c,row['id'],'analyst',self.config)
+        self.assertEqual(result['status'],'EXECUTED')
+
+    def test_changed_detection_content_rejects_approved_execution(self):
+        job,row=self.investigate('demo')
+        with transaction(self.engine) as c:
+            decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+            c.execute(update(Detection.__table__).where(Detection.id==self.ids[0]).values(risk_score=99))
+        with self.assertRaises(Conflict):
+            with transaction(self.engine) as c: execute(c,row['id'],'analyst',self.config)
+
+    def test_asset_policy_change_rejects_approved_execution(self):
+        job,row=self.investigate('demo')
+        with transaction(self.engine) as c: decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+        self.config['assets']['demo']['allowlist']=['8.8.8.8/32']
+        with self.assertRaises(Conflict):
+            with transaction(self.engine) as c: execute(c,row['id'],'analyst',self.config)
+
+    def test_new_actionable_evidence_rejects_approved_execution(self):
+        job,row=self.investigate('demo')
+        with transaction(self.engine) as c:
+            decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+            number=c.execute(insert(Detection.__table__).values(node='web_node',source_ip='8.8.8.8',prediction=1,
+                attack_type='test',ml_confidence=.9,risk_score=80,triggered_rules=['TEST_RULE'],timestamp=stamp()).returning(Detection.id)).scalar_one()
+            bind(c,'demo',[number],'fixture',self.config)
+            c.execute(update(Incident.__table__).where(Incident.id==self.incident_id).values(detection_ids=self.ids+[number]))
+        with self.assertRaises(Conflict):
+            with transaction(self.engine) as c: execute(c,row['id'],'analyst',self.config)
+
+    def test_active_enforcement_rechecked_without_hashing_mutable_prior(self):
+        job,row=self.investigate('demo')
+        with transaction(self.engine) as c:
+            decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+            c.execute(insert(blocks).values(id=str(uuid4()),asset_id='demo',target_ip='8.8.8.8',approval_id=row['id'],status='ACTIVE',
+                expires_at=stamp()+timedelta(seconds=60),updated_at=stamp()))
+        with self.assertRaisesRegex(Conflict,'policy'):
+            with transaction(self.engine) as c: execute(c,row['id'],'analyst',self.config)
+        with transaction(self.engine) as c: c.execute(update(blocks).values(status='UNBLOCKED'))
+        with transaction(self.engine) as c: self.assertEqual(execute(c,row['id'],'analyst',self.config)['status'],'EXECUTED')
+
+    def test_manual_investigation_resolves_unique_authorized_evidence_asset(self):
+        from backend.agent.storage import bindings
+        self.config['assets']['paynova']=dict(self.config['assets']['demo'])
+        self.config['users']['analyst']['assets'].append('paynova')
+        with transaction(self.engine) as c:
+            c.execute(bindings.delete())
+            bind(c,'paynova',self.ids,'fixture',self.config)
+        headers=self.sign_in()
+        response=self.client.post('/api/agent/investigations',json={'incident_id':self.incident_id},headers=headers)
+        self.assertEqual(response.status_code,202,response.json)
+        self.assertEqual(response.json['data']['asset_id'],'paynova')
+
+    def test_manual_investigation_ambiguous_scope_requires_selection(self):
+        headers=self.sign_in()
+        response=self.client.post('/api/agent/investigations',json={'incident_id':self.incident_id},headers=headers)
+        self.assertEqual(response.status_code,400,response.json)
+        self.assertIn('asset',response.json['error']['message'].lower())
+
+    def test_unchanged_evidence_and_duplicate_execution_use_one_receipt(self):
+        job,row=self.investigate('demo')
+        with transaction(self.engine) as c: decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+        with transaction(self.engine) as c: first=execute(c,row['id'],'analyst',self.config)
+        with transaction(self.engine) as c: second=execute(c,row['id'],'analyst',self.config)
+        self.assertEqual(first['id'],second['id'])
+        with transaction(self.engine,readonly=True) as c:
+            self.assertEqual(c.execute(select(func.count()).select_from(executions)).scalar_one(),1)
+
+    def test_removed_asset_binding_invalidates_approval(self):
+        from backend.agent.storage import bindings
+        job,row=self.investigate('demo')
+        with transaction(self.engine) as c:
+            decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+            c.execute(bindings.delete().where(bindings.c.asset_id=='demo',bindings.c.detection_id==self.ids[0]))
+        with self.assertRaises(Conflict):
+            with transaction(self.engine) as c: execute(c,row['id'],'analyst',self.config)
+
+    def test_legacy_approval_fails_closed_and_new_investigation_does_not_reuse_it(self):
+        from backend.agent.tools import fingerprint,get_incident
+        job,row=self.investigate('demo')
+        with transaction(self.engine) as c:
+            old=fingerprint(get_incident(c,self.incident_id))
+            old_version=digest([old,digest(self.config['assets']['demo']),self.ids])
+            c.execute(update(jobs).where(jobs.c.id==job['id']).values(fingerprint=old_version))
+            c.execute(update(approvals).where(approvals.c.id==row['id']).values(fingerprint=old))
+        with self.assertRaises(Conflict):
+            with transaction(self.engine) as c: decide(c,row['id'],True,'analyst','Reviewed.',self.config)
+        fresh=self.queue('demo')
+        self.assertNotEqual(fresh['id'],job['id'])
+        with transaction(self.engine,readonly=True) as c:
+            self.assertEqual(c.execute(select(approvals.c.fingerprint).where(approvals.c.id==row['id'])).scalar_one(),old)
+
     def test_failed_application_enforcement_rolls_back_block_but_records_failure(self):
         job,row=self.investigate('demo')
         with transaction(self.engine) as c: decide(c,row['id'],True,'analyst','Reviewed.',self.config)

@@ -21,7 +21,9 @@ def source_snapshot(engine):
     result={}
     with engine.connect() as c, c.begin():
         c.execute(text('SET TRANSACTION READ ONLY'))
-        c.execute(text('SET LOCAL statement_timeout = 5000'))
+        # Full historical JSON includes ingestion receipts; allow a bounded read
+        # budget for the larger clone, separate from application query limits.
+        c.execute(text('SET LOCAL statement_timeout = 30000'))
         for name in ('detections','incidents'):
             rows=c.execute(text('SELECT to_jsonb(t)::text FROM public.'+name+' t ORDER BY id')).scalars().all()
             sequence=list(c.execute(text('SELECT last_value,is_called FROM public.'+name+'_id_seq')).one())

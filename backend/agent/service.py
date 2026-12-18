@@ -5,7 +5,7 @@ from sqlalchemy import select, insert, update, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from backend.agent.storage import jobs,decisions,approvals,bindings,audit,mapping,stamp
 from backend.agent.config import digest,asset_for
-from backend.agent.tools import get_incident,fingerprint
+from backend.agent.tools import get_incident,fingerprint,approval_fingerprint,APPROVAL_FINGERPRINT_VERSION
 
 def uid(): return str(uuid4())
 def log(c,asset,entity,actor,event,detail=None):
@@ -21,7 +21,7 @@ def enqueue(c,incident_id,asset_id,actor,config,automatic=False):
     material = [incident.get('severity'),int(incident['correlation_risk_score'])//10,
                 sorted(incident.get('nodes_involved') or []),sorted(incident.get('triggered_rules') or []),
                 len(bound)//config.get('auto_batch',5),incident.get('verdict'),incident.get('status')]
-    version=digest([['automatic',material] if automatic else current,digest(asset),None if automatic else bound])
+    version=digest([APPROVAL_FINGERPRINT_VERSION,['automatic',material] if automatic else current,digest(asset),None if automatic else bound])
     job_id=uid(); now=stamp()
     state=dict(investigation_id=job_id,incident_id=incident_id,asset_id=asset_id,fingerprint=current,completed=[],automatic=automatic)
     if automatic:
@@ -71,9 +71,13 @@ def save_decision(c,state,config):
     log(c,state['asset_id'],state['investigation_id'],'worker','DECISION_PERSISTED',{'action':state['action']})
     if state['action']=='REQUEST_BLOCK':
         if fingerprint(get_incident(c,state['incident_id']))!=state['fingerprint']: raise ValueError('Incident changed before decision persistence.')
+        current=get_incident(c,state['incident_id'])
+        security_fingerprint=approval_fingerprint(c,current,state['asset_id'])
+        if security_fingerprint!=approval_fingerprint(c,state['incident'],state['asset_id'],state['evidence']):
+            raise ValueError('Security evidence changed before decision persistence.')
         approval_id=uid()
         c.execute(insert(approvals).values(id=approval_id,investigation_id=state['investigation_id'],incident_id=state['incident_id'],
-            asset_id=state['asset_id'],target_ip=state['incident']['source_ip'],fingerprint=state['fingerprint'],status='PENDING',
+            asset_id=state['asset_id'],target_ip=state['incident']['source_ip'],fingerprint=security_fingerprint,status='PENDING',
             reason=state['analysis']['reasoning'],created_at=stamp(),expires_at=stamp()+timedelta(seconds=config['approval_seconds']),
             block_seconds=config['block_seconds'],asset_digest=state['policy']['asset_digest']))
         log(c,state['asset_id'],approval_id,'worker','APPROVAL_REQUESTED',{'incident_id':state['incident_id']})
